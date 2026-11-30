@@ -777,9 +777,6 @@
                 <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
                     🔊 SFX: ON
                 </button>
-                <button type="button" class="lb-action-btn" style="background:#475569; color:#fff;" id="btnResetSavedPts" onclick="window.resetSavedShiftPoints && window.resetSavedShiftPoints()" data-roles="admin" title="Reset saved shift power to 0 and recompute strictly from 11/30/2026 Q001 data">
-                    🧹 Reset Power
-                </button>
                 <button type="button" class="lb-action-btn" style="background:#334155; color:#fff;" onclick="fetchLiveLeaderboard(true)">
                     🔄 Sync Live Data
                 </button>
@@ -1867,16 +1864,41 @@
         }
     }
 
+    // Ultra-Low Bandwidth Real-Time Sync:
+    // 1. Debounces bursts of Socket.IO events into a single fetch (4s window)
+    // 2. Pauses network fetches when browser tab is minimized/hidden, resuming cleanly when visible
+    let lbSyncTimer = null;
+    let lbPendingWhileHidden = false;
+
+    function scheduleLeaderboardSync() {
+        if (document.hidden) {
+            lbPendingWhileHidden = true;
+            return;
+        }
+        if (lbSyncTimer) clearTimeout(lbSyncTimer);
+        lbSyncTimer = setTimeout(() => {
+            lbSyncTimer = null;
+            fetchLiveLeaderboard(false);
+        }, 4000);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && lbPendingWhileHidden) {
+            lbPendingWhileHidden = false;
+            fetchLiveLeaderboard(false);
+        }
+    });
+
     try {
         const socket = io();
         socket.on('truck_status_changed', (truck) => {
             if (!truck || truck.sap_doc_end || truck.sap_doc_start || truck.sap_analyst || truck.remarks) {
-                fetchLiveLeaderboard(false);
+                scheduleLeaderboardSync();
             }
         });
-        socket.on('sap_docs_transferred_to_warehouse', () => fetchLiveLeaderboard(false));
-        socket.on('sap_shift_points_awarded', () => fetchLiveLeaderboard(false));
-        socket.on('queue_sequence_reset', () => fetchLiveLeaderboard(false));
+        socket.on('sap_docs_transferred_to_warehouse', scheduleLeaderboardSync);
+        socket.on('sap_shift_points_awarded', () => fetchLiveLeaderboard(true));
+        socket.on('queue_sequence_reset', () => fetchLiveLeaderboard(true));
     } catch (e) {}
 
     fetchLiveLeaderboard(true);

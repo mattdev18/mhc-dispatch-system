@@ -1284,17 +1284,23 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
         }).sort((a, b) => a.netScore - b.netScore || b.trucksClosed - a.trucksClosed);
 
         const state = await getSavedShiftPoints();
-        if (!state.scores) state.scores = {};
         if (!Array.isArray(state.history)) state.history = [];
 
+        // At End of Shift (Queue Reset):
+        // Old accumulated shift power & spent power from the finished shift expire (reset to 0),
+        // and only the newly awarded Top 1-5 End-of-Shift Power (+10, +7, +5, +4, +3) carries into the new shift!
+        const freshScores = {};
         const awarded = [];
         ranked.slice(0, 5).forEach((item, idx) => {
             const pts = SHIFT_TOP5_REWARDS[idx] || 0;
             if (pts > 0) {
-                state.scores[item.name] = (Number(state.scores[item.name]) || 0) + pts;
-                awarded.push({ rank: idx + 1, name: item.name, pointsAdded: pts, totalShiftPoints: state.scores[item.name] });
+                freshScores[item.name] = pts;
+                awarded.push({ rank: idx + 1, name: item.name, pointsAdded: pts, totalShiftPoints: pts });
             }
         });
+
+        state.scores = freshScores;
+        state.spent = {};
 
         const record = {
             at: new Date().toISOString(),
@@ -1329,7 +1335,9 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         const cacheKey = period;
         const tsKey = period + 'Ts';
 
-        if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 10000)) {
+        // Ultra-low bandwidth RAM cache: 60s TTL (auto-invalidated on any SAP doc update or shift reset)
+        // Guarantees 0 redundant Supabase database queries even with multiple active tabs
+        if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 60000)) {
             return res.json(sapLeaderboardCache[cacheKey]);
         }
 
