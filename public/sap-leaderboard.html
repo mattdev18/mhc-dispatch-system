@@ -771,7 +771,7 @@
                 <button type="button" class="lb-action-btn" style="background:#dc2626; color:#fff;" id="btnAscendMK" onclick="window.ascendMKTower && window.ascendMKTower()">
                     🔥 TEST ULTIMATE RANK-UP
                 </button>
-                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="admin" title="Award End-of-Shift Top 1-5 Points (+10, +7, +5, +4, +3)">
+                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="admin" title="Award End-of-Shift Top 1-5 Power (+10, +7, +5, +4, +3)">
                     🏆 END SHIFT BONUS (TOP 1-5)
                 </button>
                 <button type="button" class="lb-action-btn" style="background:#7c3aed; color:#fff;" id="btnRandomUlt" onclick="window.randomUltimateMK && window.randomUltimateMK()">
@@ -780,8 +780,8 @@
                 <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
                     🔊 SFX: ON
                 </button>
-                <button type="button" class="lb-action-btn" style="background:#475569; color:#fff;" id="btnResetSavedPts" onclick="window.resetSavedShiftPoints && window.resetSavedShiftPoints()" data-roles="admin" title="Reset saved shift points to 0 and recompute strictly from 11/30/2026 Q001 data">
-                    🧹 Reset Points
+                <button type="button" class="lb-action-btn" style="background:#475569; color:#fff;" id="btnResetSavedPts" onclick="window.resetSavedShiftPoints && window.resetSavedShiftPoints()" data-roles="admin" title="Reset saved shift power to 0 and recompute strictly from 11/30/2026 Q001 data">
+                    🧹 Reset Power
                 </button>
                 <button type="button" class="lb-action-btn" style="background:#334155; color:#fff;" onclick="fetchLiveLeaderboard(true)">
                     🔄 Sync Live Data
@@ -1299,7 +1299,7 @@
                 canClimb: true,
                 targetRank,
                 ultisAvailable,
-                label: `🎯 Potential Rank: #${targetRank} (Use ${ultisAvailable * ULTI_COST_POINTS} Pts / ${ultisAvailable}x Ulti to climb from #${rankNum} → #${targetRank})`,
+                label: `🎯 Potential Rank: #${targetRank} (Use ${ultisAvailable * ULTI_COST_POINTS}⚡ Power / ${ultisAvailable}x Ulti to climb from #${rankNum} → #${targetRank})`,
                 shortBadge: `🎯 Potential Rank: #${targetRank} (+${rankNum - targetRank} Rank Up Ready!)`
             };
         }
@@ -1336,7 +1336,7 @@
 
         if (readyPrompts.length > 0) {
             banner.style.display = 'flex';
-            textEl.innerHTML = `🔔 <strong>REMINDER — UNUSED ULTIMATE POINTS AVAILABLE:</strong> ${readyPrompts.join(' &bull; ')}. Use your points now to unleash an Ultimate and climb the leaderboard!`;
+            textEl.innerHTML = `🔔 <strong>REMINDER — UNUSED ULTIMATE POWER AVAILABLE:</strong> ${readyPrompts.join(' &bull; ')}. Use your power now to unleash an Ultimate and climb the leaderboard!`;
         } else {
             banner.style.display = 'none';
         }
@@ -1355,12 +1355,12 @@
             const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
 
             const pot = computePotentialRankInfo(rankNum, item.availPts);
-            const shiftRewardPreview = rankNum <= 5 ? `End-of-Shift Top ${rankNum} Reward: +${SHIFT_TOP5_REWARDS[rankNum - 1]} pts` : '';
+            const shiftRewardPreview = rankNum <= 5 ? `End-of-Shift Top ${rankNum} Reward: +${SHIFT_TOP5_REWARDS[rankNum - 1]}⚡ Power` : '';
 
             const statusBadge = isChamp
-                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 (+10 SHIFT PTS)</div>`
+                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 (+10⚡ SHIFT POWER)</div>`
                 : (rankNum <= 5
-                    ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${SHIFT_TOP5_REWARDS[rankNum - 1]} PTS)</div>`
+                    ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${SHIFT_TOP5_REWARDS[rankNum - 1]}⚡ POWER)</div>`
                     : `<div class="indicator-arrow indicator-down">▼ RANK #${rankNum}</div>`);
 
             const notePill = item.noteSaved > 0
@@ -1368,15 +1368,15 @@
                 : '';
 
             const shiftPill = item.shiftPts > 0
-                ? `<span class="mk-bonus-pill pill-shift" title="Earned End-of-Shift Top 1-5 Bonus Points">🏆 Shift Bonus: +${item.shiftPts} pts</span>`
+                ? `<span class="mk-bonus-pill pill-shift" title="Earned End-of-Shift Top 1-5 Bonus Power">🏆 Shift Bonus: +${item.shiftPts}⚡ Power</span>`
                 : '';
 
             const reminderPill = (pot.canClimb && !isChamp)
-                ? `<span class="mk-bonus-pill pill-remind" title="Reminder: Use your Ultimate Points to climb to Rank #${pot.targetRank}!">🔔 REMINDER: USE POINTS!</span>`
+                ? `<span class="mk-bonus-pill pill-remind" title="Reminder: Use your Ultimate Power to climb to Rank #${pot.targetRank}!">🔔 REMINDER: USE POWER!</span>`
                 : '';
 
             const unleashAction = (item.availPts >= ULTI_COST_POINTS && !isChamp)
-                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')" title="Consumes -${ULTI_COST_POINTS} Points to Unleash Ultimate &amp; K.O. Rank #${rankNum - 1}">⚡ UNLEASH ULTI (-${ULTI_COST_POINTS}⚡ POWER)</button>`
+                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')" title="Consumes -${ULTI_COST_POINTS}⚡ Power to Unleash Ultimate &amp; K.O. Rank #${rankNum - 1}">⚡ UNLEASH ULTI (-${ULTI_COST_POINTS}⚡ POWER)</button>`
                 : (isChamp && item.availPts >= ULTI_COST_POINTS
                     ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 ULTI READY (⚡ ${item.availPts} POWER)</span>`
                     : (item.availPts > 0
@@ -1394,17 +1394,17 @@
                         <div class="mk-name" style="${isChamp ? 'color:#fef08a; font-size:16.5px;' : ''}">
                             <span>${item.name}</span>
                             ${isChamp ? '<span class="mk-champ-pill">👑 GRAND CHAMPION</span>' : ''}
-                            <span class="mk-bonus-pill pill-total-pts" title="Available Ultimate Points: ${item.availPts} pts (Total Earned: ${item.totalPts} pts)">⚡ ${item.availPts} Power Available</span>
+                            <span class="mk-bonus-pill pill-total-pts" title="Available Ultimate Power: ${item.availPts}⚡ Power (Total Earned: ${item.totalPts}⚡ Power)">⚡ ${item.availPts} Power Available</span>
                             <span class="mk-bonus-pill pill-potential" title="${pot.label}">${pot.shortBadge}</span>
                             ${reminderPill}
                         </div>
                         <div class="mk-sub-meta">
-                            <span><strong>${item.trucksClosed}</strong> trucks (<strong>+${item.truckPts} pts</strong>)</span>
+                            <span><strong>${item.trucksClosed}</strong> trucks (<strong>+${item.truckPts}⚡ Power</strong>)</span>
                             ${shiftPill}
                             ${notePill}
                         </div>
                         <div class="mk-ulti-gauge-wrap">
-                            <div class="mk-ulti-bar-bg" title="Ulti Gauge: ${item.availPts} / ${ULTI_COST_POINTS} pts (Each Ultimate costs -${ULTI_COST_POINTS} pts)">
+                            <div class="mk-ulti-bar-bg" title="Ulti Gauge: ${item.availPts} / ${ULTI_COST_POINTS}⚡ Power (Each Ultimate costs -${ULTI_COST_POINTS}⚡ Power)">
                                 <div class="mk-ulti-bar-fill ${item.availPts >= ULTI_COST_POINTS ? 'ready' : ''}" style="width:${item.ultiPct}%;"></div>
                             </div>
                             ${unleashAction}
@@ -1598,7 +1598,7 @@
                 if (!existingRemind && nameRow) {
                     const r = document.createElement('span');
                     r.className = 'mk-bonus-pill pill-remind';
-                    r.textContent = '🔔 REMINDER: USE POINTS!';
+                    r.textContent = '🔔 REMINDER: USE POWER!';
                     nameRow.appendChild(r);
                 }
             } else if (existingRemind) {
@@ -1673,7 +1673,7 @@
         if (!isAutoLiveOvertake && availPts < ULTI_COST_POINTS) {
             playDeniedSfx();
             const needed = ULTI_COST_POINTS - availPts;
-            alert(`🔒 Insufficient Points to Unleash Ultimate!\n\n${name} currently has ${availPts} Point(s) (Requires ${ULTI_COST_POINTS} Points per Ultimate — Need +${needed} more Point${needed === 1 ? '' : 's'}).\n\nEarn points by processing trucks (+1 pt/truck) or End-of-Shift Top 1–5 Bonus!`);
+            alert(`🔒 Insufficient Power to Unleash Ultimate!\n\n${name} currently has ⚡ ${availPts} Power (Requires ⚡ ${ULTI_COST_POINTS} Power per Ultimate — Need +${needed}⚡ more Power).\n\nEarn power by processing trucks (+1⚡ Power/truck) or End-of-Shift Top 1–5 Bonus!`);
             return;
         }
 
@@ -1764,8 +1764,8 @@
                 return;
             }
             const aw = (data.result && data.result.record && data.result.record.awarded) || [];
-            const summary = aw.map(a => `Top #${a.rank} ${a.name}: +${a.pointsAdded} pts (Total Shift Bonus: ${a.totalShiftPoints} pts)`).join('\n');
-            alert('🏆 END OF SHIFT POINTS AWARDED!\n\n' + summary);
+            const summary = aw.map(a => `Top #${a.rank} ${a.name}: +${a.pointsAdded}⚡ Power (Total Shift Bonus: ${a.totalShiftPoints}⚡ Power)`).join('\n');
+            alert('🏆 END OF SHIFT POWER AWARDED!\n\n' + summary);
             await fetchLiveLeaderboard(true);
         } catch (err) {
             alert('Error awarding shift points: ' + err.message);
@@ -1776,7 +1776,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 No SAP Analyst currently has Points (> 0 pts) to unleash an Ultimate!\n\nProcess trucks (+1 pt per truck) or award End-of-Shift Top 1–5 Points first.');
+            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+1⚡ Power per truck) or award End-of-Shift Top 1–5 Power first.');
             return;
         }
         const aron = document.getElementById('mk-AronDetiquiz');
@@ -1791,7 +1791,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 Cannot Unleash Random Ultimate!\n\nAll analysts currently have 0 Points. Earn points by processing trucks (+1 pt/truck) or End-of-Shift bonus first.');
+            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+1⚡ Power/truck) or End-of-Shift bonus first.');
             return;
         }
         ultimateRankUp(tiersWithPts[Math.floor(Math.random() * tiersWithPts.length)], false);
