@@ -617,17 +617,17 @@
                 align-items: center;
             }
             .mk-standing-fighter {
-                width: 56px;
-                height: 66px;
-                margin-right: 4px;
+                width: 82px;
+                height: 92px;
+                margin-right: 6px;
             }
             .mk-standing-fighter img {
-                height: 62px;
-                max-width: 62px;
+                height: 88px;
+                max-width: 88px;
             }
             .mk-standing-fighter::after {
-                width: 46px;
-                height: 10px;
+                width: 64px;
+                height: 13px;
             }
             .mk-rank-badge {
                 width: 36px;
@@ -705,12 +705,12 @@
                 flex: 1 1 100%;
             }
             .mk-standing-fighter {
-                width: 48px;
-                height: 58px;
+                width: 78px;
+                height: 88px;
             }
             .mk-standing-fighter img {
-                height: 54px;
-                max-width: 54px;
+                height: 84px;
+                max-width: 84px;
             }
             .mk-rank-badge {
                 width: 32px;
@@ -791,7 +791,7 @@
 
         <div class="lb-ulti-reminder" id="ultiReminderBanner">
             <div id="ultiReminderText"></div>
-            <div style="font-size:11px; color:#fde68a; font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">⚡ Click "UNLEASH ULTI" on any ready fighter (-10 Pts per Ultimate)</div>
+            <div style="font-size:11px; color:#fde68a; font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">⚡ Click "UNLEASH ULTI" on any ready fighter (-5 ⚡ Power per Ultimate)</div>
         </div>
 
         <div class="mk-arena">
@@ -844,7 +844,7 @@
 
     const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed
     const POINTS_PER_TRUCK = 1;         // +1 Point per truck processed
-    const ULTI_COST_POINTS = 10;        // 10 Points = 100% Ulti Gauge to Unleash Ultimate
+    const ULTI_COST_POINTS = 5;        // 5 ⚡ Power (Points) = 100% Ulti Gauge to Unleash Ultimate        // 10 Points = 100% Ulti Gauge to Unleash Ultimate
     const SHIFT_TOP5_REWARDS = [10, 7, 5, 4, 3]; // Top 1=+10, Top 2=+7, Top 3=+5, Top 4=+4, Top 5=+3
     const NOTE_CONSIDERATION_CAP = 15.0;
 
@@ -1310,8 +1310,8 @@
             targetRank: nextRank,
             ultisAvailable: 0,
             ptsNeeded,
-            label: `🎯 Potential Rank: #${nextRank} (Need +${ptsNeeded} more pt${ptsNeeded === 1 ? '' : 's'} to Unleash Ulti)`,
-            shortBadge: `🎯 Potential Rank: #${nextRank} (Need +${ptsNeeded} pt${ptsNeeded === 1 ? '' : 's'})`
+            label: `🎯 Potential Rank: #${nextRank} (Need +${ptsNeeded}⚡ more power${ptsNeeded === 1 ? '' : 's'} to Unleash Ulti)`,
+            shortBadge: `🎯 Potential Rank: #${nextRank} (Need +${ptsNeeded}⚡ Power)`
         };
     }
 
@@ -1330,7 +1330,7 @@
             if (rankNum > 1 && availPts >= ULTI_COST_POINTS) {
                 const steps = Math.floor(availPts / ULTI_COST_POINTS);
                 const potRank = Math.max(1, rankNum - steps);
-                readyPrompts.push(`<strong>${name}</strong> (#${rankNum}, <strong>${availPts} Pts</strong> available → Potential Rank <strong>#${potRank}</strong>)`);
+                readyPrompts.push(`<strong>${name}</strong> (#${rankNum}, <strong>⚡ ${availPts} Power</strong> available → Potential Rank <strong>#${potRank}</strong>)`);
             }
         });
 
@@ -1376,12 +1376,12 @@
                 : '';
 
             const unleashAction = (item.availPts >= ULTI_COST_POINTS && !isChamp)
-                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')" title="Consumes -${ULTI_COST_POINTS} Points to Unleash Ultimate &amp; K.O. Rank #${rankNum - 1}">⚡ UNLEASH ULTI (-${ULTI_COST_POINTS} PTS)</button>`
+                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')" title="Consumes -${ULTI_COST_POINTS} Points to Unleash Ultimate &amp; K.O. Rank #${rankNum - 1}">⚡ UNLEASH ULTI (-${ULTI_COST_POINTS}⚡ POWER)</button>`
                 : (isChamp && item.availPts >= ULTI_COST_POINTS
-                    ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 ULTI READY (${item.availPts} PTS)</span>`
+                    ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 ULTI READY (⚡ ${item.availPts} POWER)</span>`
                     : (item.availPts > 0
-                        ? `<span class="mk-unleash-locked" style="color:#38bdf8;">🔋 ${item.availPts}/${ULTI_COST_POINTS} PTS (Need +${ULTI_COST_POINTS - item.availPts})</span>`
-                        : `<span class="mk-unleash-locked" style="color:#ef4444;">🔒 0 PTS — NO ULTI</span>`));
+                        ? `<span class="mk-unleash-locked" style="color:#38bdf8;">⚡ ${item.availPts}/${ULTI_COST_POINTS} POWER (Need +${ULTI_COST_POINTS - item.availPts}⚡)</span>`
+                        : `<span class="mk-unleash-locked" style="color:#ef4444;">🔒 0⚡ POWER — NO ULTI</span>`));
 
             return `
             <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}" data-avail-pts="${item.availPts}" data-total-pts="${item.totalPts}">
@@ -1394,7 +1394,7 @@
                         <div class="mk-name" style="${isChamp ? 'color:#fef08a; font-size:16.5px;' : ''}">
                             <span>${item.name}</span>
                             ${isChamp ? '<span class="mk-champ-pill">👑 GRAND CHAMPION</span>' : ''}
-                            <span class="mk-bonus-pill pill-total-pts" title="Available Ultimate Points: ${item.availPts} pts (Total Earned: ${item.totalPts} pts)">⭐ ${item.availPts} Pts Available</span>
+                            <span class="mk-bonus-pill pill-total-pts" title="Available Ultimate Points: ${item.availPts} pts (Total Earned: ${item.totalPts} pts)">⚡ ${item.availPts} Power Available</span>
                             <span class="mk-bonus-pill pill-potential" title="${pot.label}">${pot.shortBadge}</span>
                             ${reminderPill}
                         </div>
@@ -1584,7 +1584,7 @@
             const pot = computePotentialRankInfo(rankNum, availPts);
 
             const ptsBadge = tier.querySelector('.pill-total-pts');
-            if (ptsBadge) ptsBadge.textContent = `⭐ ${availPts} Pts Available`;
+            if (ptsBadge) ptsBadge.textContent = `⚡ ${availPts} Power Available`;
 
             const potBadge = tier.querySelector('.pill-potential');
             if (potBadge) {
@@ -1620,26 +1620,26 @@
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'mk-unleash-btn';
-                    btn.textContent = `⚡ UNLEASH ULTI (-${ULTI_COST_POINTS} PTS)`;
+                    btn.textContent = `⚡ UNLEASH ULTI (-${ULTI_COST_POINTS}⚡ POWER)`;
                     btn.onclick = () => window.unleashByAnalyst(analystName);
                     wrap.appendChild(btn);
                 } else if (availPts >= ULTI_COST_POINTS && isChamp) {
                     const span = document.createElement('span');
                     span.className = 'mk-unleash-locked';
                     span.style.color = '#fde047';
-                    span.textContent = `👑 ULTI READY (${availPts} PTS)`;
+                    span.textContent = `👑 ULTI READY (⚡ ${availPts} POWER)`;
                     wrap.appendChild(span);
                 } else if (availPts > 0) {
                     const span = document.createElement('span');
                     span.className = 'mk-unleash-locked';
                     span.style.color = '#38bdf8';
-                    span.textContent = `🔋 ${availPts}/${ULTI_COST_POINTS} PTS (Need +${ULTI_COST_POINTS - availPts})`;
+                    span.textContent = `⚡ ${availPts}/${ULTI_COST_POINTS} POWER (Need +${ULTI_COST_POINTS - availPts}⚡)`;
                     wrap.appendChild(span);
                 } else {
                     const span = document.createElement('span');
                     span.className = 'mk-unleash-locked';
                     span.style.color = '#ef4444';
-                    span.textContent = '🔒 0 PTS — NO ULTI';
+                    span.textContent = '🔒 0⚡ POWER — NO ULTI';
                     wrap.appendChild(span);
                 }
             }
