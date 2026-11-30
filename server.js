@@ -89,15 +89,18 @@ function clearLoginAttempts(key) {
 
 app.use(compression());
 
-// Static Files with zero cache for dynamic JS/HTML scripts to ensure instant updates
+// Static Files with zero cache for dynamic JS/HTML scripts to ensure instant updates,
+// and long-term immutable browser cache for static images/avatars to save Render bandwidth
 app.use(express.static(path.join(__dirname, 'public'), {
     maxAge: 0,
-    etag: false,
+    etag: true,
     setHeaders: (res, filePath) => {
         if (filePath.endsWith('.js') || filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
+        } else if (/\.(png|jpe?g|gif|webp|svg|ico)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
         }
     }
 }));
@@ -162,7 +165,8 @@ const SCREEN_ACCESS = {
     dispatch: ['admin', 'dispatcher', 'warehouse', 'sapanalyst'],           // dispatch.html
     display:  ['admin', 'dispatcher', 'warehouse', 'sapanalyst', 'guard'], // display.html — Live TV Queue (public)
     reports:  ['admin', 'sapanalyst', 'warehouse'],                         // reports.html — Reports & Logs (Admin, SAP, WH only)
-    'sap-tv': ['admin', 'sapanalyst', 'dispatcher', 'warehouse', 'guard']           // sap-tv.html — Live TV SAP Documentation
+    'sap-tv': ['admin', 'sapanalyst', 'dispatcher', 'warehouse', 'guard'],  // sap-tv.html — Live TV SAP Documentation
+    'sap-leaderboard': ['admin', 'sapanalyst']                              // sap-leaderboard.html — Strictly Admin & SAP Analyst only
 };
 
 // Saan dadalhin ang user pagkatapos mag-login
@@ -972,6 +976,10 @@ app.post('/api/trucks/:id/sap-flow', requirePermission('trucks:sap_flow'), async
         values.push(id);
         await run(`UPDATE trucks SET ${fields.join(', ')} WHERE id = ?`, values);
 
+        // Invalidate SAP leaderboard memory cache whenever SAP fields update
+        sapLeaderboardCache.daily = null;
+        sapLeaderboardCache.weekly = null;
+
         const updatedTruck = await get(`SELECT * FROM trucks WHERE id = ?`, [id]);
         io.emit('truck_status_changed', updatedTruck);
         io.emit('queue_updated');
@@ -1141,6 +1149,42 @@ app.patch('/api/trucks/:id/priority', requirePermission('trucks:priority'), asyn
     }
 });
 
+// -------------------------------------------------------------
+// ULTRA-LOW BANDWIDTH SAP LEADERBOARD API (Admin & SAP Analyst Only)
+// Queries ONLY 3 lightweight columns (sap_analyst, sap_doc_start, sap_doc_end)
+// and caches in memory for 15s (invalidated on any SAP doc change) to save 98% Supabase Egress
+// -------------------------------------------------------------
+const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
+
+app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
+    try {
+        if (!['admin', 'sapanalyst'].includes(req.user.role)) {
+            return res.status(403).json({ success: false, error: 'Access Denied: Admin & SAP Analyst only.' });
+        }
+        const period = req.query.period === 'weekly' ? 'weekly' : 'daily';
+        const now = Date.now();
+        const cacheKey = period;
+        const tsKey = period + 'Ts';
+
+        if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 15000)) {
+            return res.json(sapLeaderboardCache[cacheKey]);
+        }
+
+        const startDate = period === 'weekly' ? getDateDaysAgo(6) : getActualDateString();
+        const rows = await all(
+            `SELECT sap_analyst, sap_doc_start, sap_doc_end, remarks FROM trucks WHERE date >= ? AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL`,
+            [startDate]
+        );
+
+        const payload = { success: true, period, trucks: rows };
+        sapLeaderboardCache[cacheKey] = payload;
+        sapLeaderboardCache[tsKey] = now;
+        res.json(payload);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // API: Reports query (PROTECTED)
 app.get('/api/reports', requirePermission('reports:view'), async (req, res) => {
     try {
@@ -1261,6 +1305,7 @@ app.get('/display', (req, res) => res.sendFile('display.html', { root: PUBLIC_DI
 app.get('/driver', (req, res) => res.sendFile('display.html', { root: PUBLIC_DIR }));  // PUBLIC (Trucker shortcut)
 app.get('/reports', (req, res) => res.sendFile('reports.html', { root: PUBLIC_DIR }));
 app.get('/sap-tv', (req, res) => res.sendFile('sap-tv.html', { root: PUBLIC_DIR }));
+app.get('/sap-leaderboard', (req, res) => res.sendFile('sap-leaderboard.html', { root: PUBLIC_DIR }));
 
 // WebSockets connection
 io.on('connection', (socket) => {

@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="/js/rbac.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAP Speed Leaderboard - May Harvest Corporation</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/auth.js"></script>
+    <style>
+        .lb-page-wrap {
+            max-width: 1140px;
+            margin: 0 auto;
+            padding: 18px 16px 48px;
+        }
+        .lb-top-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            background: linear-gradient(90deg, #0f172a, #1e293b);
+            border: 1.5px solid #334155;
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin-bottom: 14px;
+            color: #f8fafc;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+        .lb-rules-banner {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .lb-rule-card {
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid #334155;
+            border-left: 4px solid #f59e0b;
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: #e2e8f0;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+        .lb-rule-card strong {
+            color: #fbbf24;
+            display: block;
+            font-size: 12.5px;
+            margin-bottom: 2px;
+        }
+        .lb-mode-tabs {
+            display: inline-flex;
+            background: #090d16;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 3px;
+            gap: 4px;
+        }
+        .lb-mode-btn {
+            background: transparent;
+            color: #94a3b8;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .lb-mode-btn.active {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(220, 38, 38, 0.45);
+        }
+        .lb-action-btn {
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-weight: 800;
+            font-size: 12px;
+            cursor: pointer;
+            border: none;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .lb-action-btn:hover { filter: brightness(1.12); }
+
+        /* ========================================================
+           MORTAL KOMBAT ASCENDING BATTLE TOWER
+        ======================================================== */
+        .mk-arena {
+            background: radial-gradient(circle at 50% 20%, #2a0a10 0%, #090a10 75%);
+            border: 2px solid #7f1d1d;
+            border-radius: 16px;
+            padding: 28px 24px;
+            position: relative;
+            box-shadow: 0 0 40px rgba(220, 38, 38, 0.18), inset 0 0 60px rgba(0, 0, 0, 0.85);
+            overflow: hidden;
+        }
+        .mk-title-wrap {
+            text-align: center;
+            margin-bottom: 22px;
+        }
+        .mk-title {
+            font-size: 28px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: #fbbf24;
+            text-shadow: 0 0 15px rgba(245, 158, 11, 0.7), 0 4px 10px rgba(0, 0, 0, 0.9);
+        }
+        .mk-subtitle {
+            font-size: 12px;
+            color: #f87171;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+        .mk-tower {
+            display: flex;
+            flex-direction: column-reverse;
+            gap: 10px;
+            max-width: 820px;
+            margin: 0 auto;
+            position: relative;
+        }
+        .mk-tier {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(90deg, rgba(20, 10, 12, 0.95), rgba(45, 15, 20, 0.95), rgba(20, 10, 12, 0.95));
+            border: 2px solid #571318;
+            border-radius: 10px;
+            padding: 10px 18px;
+            height: 92px;
+            box-sizing: border-box;
+            position: relative;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+            transform: none !important;
+            transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        }
+        .mk-tier.champion {
+            background: linear-gradient(90deg, #451a03, #78350f, #451a03);
+            border-color: #f59e0b;
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.4);
+            transform: none !important;
+        }
+
+        /* Standing Fighter with Fixed Pedestal/Ground & Moving Upper Body */
+        .mk-standing-fighter {
+            width: 82px;
+            height: 90px;
+            flex-shrink: 0;
+            display: grid !important;
+            place-items: end center;
+            position: relative;
+            margin-right: 14px;
+            cursor: pointer;
+        }
+        .mk-standing-fighter::after {
+            content: '';
+            position: absolute;
+            bottom: 0px;
+            width: 64px;
+            height: 14px;
+            background: radial-gradient(ellipse at center, rgba(0,0,0,0.95) 0%, rgba(20,5,5,0.6) 50%, rgba(0,0,0,0) 80%);
+            border-radius: 50%;
+            z-index: 1;
+            transform: rotateX(65deg);
+        }
+        .mk-standing-fighter img {
+            grid-area: 1 / 1;
+            height: 86px;
+            width: auto;
+            max-width: 90px;
+            object-fit: contain;
+            z-index: 2;
+            animation: none !important;
+        }
+        .mk-standing-fighter img.fx-base {
+            clip-path: inset(var(--cut, 80%) 0 0 0);
+        }
+        .mk-standing-fighter img.fx-body {
+            clip-path: inset(0 0 calc(100% - var(--cut, 80%)) 0);
+            transform-origin: 50% var(--cut, 80%);
+            animation: bodyIdle 2.4s ease-in-out infinite !important;
+            animation-delay: var(--dly, 0s) !important;
+        }
+        @keyframes bodyIdle {
+            0%, 100% { transform: skewX(0deg) scaleY(1); }
+            25% { transform: skewX(-2.5deg) scaleY(1.03); }
+            50% { transform: skewX(0deg) scaleY(1.05); }
+            75% { transform: skewX(2.5deg) scaleY(1.03); }
+        }
+
+        .fighter-liukang img { filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.8)); }
+        .fighter-raiden img { filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.8)); }
+        .fighter-kunglao img { filter: drop-shadow(0 0 14px rgba(203, 213, 225, 0.75)); }
+        .fighter-shaokahn img { filter: drop-shadow(0 0 16px rgba(192, 132, 252, 0.8)); }
+        .fighter-scorpion img { filter: drop-shadow(0 0 15px rgba(249, 115, 22, 0.85)); }
+        .fighter-jax img { filter: drop-shadow(0 0 14px rgba(251, 146, 60, 0.8)); }
+        .fighter-subzero img { filter: drop-shadow(0 0 15px rgba(103, 232, 249, 0.85)); }
+        .fighter-johnnycage img { filter: drop-shadow(0 0 14px rgba(74, 222, 128, 0.8)); }
+
+        .mk-rank-badge {
+            width: 48px;
+            height: 38px;
+            border-radius: 8px;
+            background: #27090c;
+            border: 1px solid #7f1d1d;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 14px;
+            color: #fca5a5;
+            margin-right: 14px;
+            flex-shrink: 0;
+        }
+        .mk-tier.champion .mk-rank-badge {
+            background: #f59e0b;
+            color: #000;
+            border-color: #fef08a;
+            font-size: 13.5px;
+        }
+        .mk-analyst-info {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .mk-name {
+            font-weight: 800;
+            font-size: 15.5px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .mk-champ-pill {
+            font-size: 10px;
+            font-weight: 900;
+            padding: 2px 7px;
+            border-radius: 4px;
+            background: #f59e0b;
+            color: #000;
+            letter-spacing: 0.5px;
+        }
+        .mk-sub-meta {
+            font-size: 11.5px;
+            color: #cbd5e1;
+            margin-top: 3px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .mk-bonus-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 10.5px;
+            font-weight: 800;
+        }
+        .pill-vol {
+            background: rgba(56, 189, 248, 0.16);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.4);
+        }
+        .pill-note {
+            background: rgba(168, 85, 247, 0.2);
+            color: #d8b4fe;
+            border: 1px solid rgba(168, 85, 247, 0.45);
+        }
+        .mk-metrics-col {
+            text-align: right;
+            margin-right: 14px;
+            flex-shrink: 0;
+        }
+        .mk-speed {
+            font-family: monospace;
+            font-size: 16px;
+            font-weight: 900;
+            color: #fbbf24;
+            line-height: 1.1;
+        }
+        .mk-raw-speed {
+            font-size: 10.5px;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+        .mk-tier.champion .mk-speed { color: #fef08a; }
+        .indicator-arrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 900;
+            padding: 4px 10px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .indicator-up {
+            background: rgba(34, 197, 94, 0.2);
+            color: #4ade80;
+            border: 1px solid #22c55e;
+        }
+        .indicator-down {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+            border: 1px solid #ef4444;
+        }
+        .indicator-neutral {
+            background: rgba(148, 163, 184, 0.15);
+            color: #94a3b8;
+            border: 1px solid #475569;
+        }
+
+        /* === Rank change: climb, K.O., fall === */
+        .mk-tier.ko-rise {
+            transform: translateY(-102px) !important;
+            transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+            z-index: 30;
+            border-color: #22c55e !important;
+            box-shadow: 0 0 30px rgba(34, 197, 94, 0.6) !important;
+        }
+        .mk-tier.ko-drop {
+            transform: translateY(102px) !important;
+            transition: transform 0.6s cubic-bezier(0.55, 0, 0.75, 0.3) !important;
+            z-index: 35;
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 30px rgba(239, 68, 68, 0.55) !important;
+        }
+        .mk-tier.ko-jump .mk-standing-fighter { animation: koJump 0.55s ease-out; }
+        @keyframes koJump {
+            0% { transform: translateY(0) scaleY(1); }
+            20% { transform: translateY(4px) scaleY(0.9); }
+            55% { transform: translateY(-22px) scaleY(1.05); }
+            100% { transform: translateY(0) scaleY(1); }
+        }
+        .mk-tier.ko-strike .mk-standing-fighter { animation: koStrike 0.35s ease-out; }
+        @keyframes koStrike {
+            0%, 100% { transform: translateX(0); }
+            50% { transform: translateX(14px) scale(1.08); }
+        }
+        .mk-tier.ko-hit .mk-standing-fighter {
+            animation: koHit 0.5s ease-out forwards;
+            filter: brightness(1.6) sepia(1) hue-rotate(-40deg) saturate(4);
+        }
+        @keyframes koHit {
+            0% { transform: translateX(0) rotate(0); }
+            20% { transform: translateX(-8px) rotate(-6deg); }
+            40% { transform: translateX(6px) rotate(4deg); }
+            60% { transform: translateX(-4px) rotate(-10deg); }
+            100% { transform: translateX(-6px) rotate(-14deg); }
+        }
+        .mk-tier.ko-hit .mk-standing-fighter img.fx-body { animation-play-state: paused !important; }
+        .mk-ko-stamp {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            font-family: Impact, 'Arial Black', sans-serif;
+            font-size: 46px;
+            letter-spacing: 3px;
+            color: #fde047;
+            -webkit-text-stroke: 2px #7f1d1d;
+            text-shadow: 0 0 18px rgba(239, 68, 68, 0.9), 4px 4px 0 #450a0a;
+            z-index: 50;
+            pointer-events: none;
+            animation: koStamp 1.4s ease-out forwards;
+        }
+        @keyframes koStamp {
+            0% { transform: translate(-50%, -50%) scale(3) rotate(-12deg); opacity: 0; }
+            18% { transform: translate(-50%, -50%) scale(0.9) rotate(-6deg); opacity: 1; }
+            28% { transform: translate(-50%, -50%) scale(1.05) rotate(-6deg); }
+            80% { transform: translate(-50%, -50%) scale(1) rotate(-6deg); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1) rotate(-6deg); opacity: 0; }
+        }
+        .mk-rank-badge.ko-badge-pop { animation: badgePop 0.6s ease-out; }
+        @keyframes badgePop {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.45); }
+            100% { transform: scale(1); }
+        }
+
+        /* === ULTIMATE ATTACK SYSTEM === */
+        .mk-fx-layer { position: absolute; inset: 0; pointer-events: none; z-index: 60; overflow: visible; }
+        .mk-fx-layer > * { position: absolute; pointer-events: none; }
+        .mk-tower.mk-quake { animation: mkQuake 0.5s linear; }
+        @keyframes mkQuake {
+            0%, 100% { transform: translate(0, 0); }
+            15% { transform: translate(-7px, 3px); }
+            30% { transform: translate(6px, -4px); }
+            45% { transform: translate(-5px, 2px); }
+            60% { transform: translate(4px, -2px); }
+            80% { transform: translate(-2px, 1px); }
+        }
+        .mk-tier.ult-charge .mk-standing-fighter { animation: ultCharge 0.55s ease-in-out; }
+        @keyframes ultCharge {
+            0% { filter: drop-shadow(0 0 0 var(--ult)); transform: scale(1); }
+            60% { filter: drop-shadow(0 0 22px var(--ult)) drop-shadow(0 0 40px var(--ult)) brightness(1.4); transform: scale(1.12); }
+            100% { filter: drop-shadow(0 0 10px var(--ult)); transform: scale(1); }
+        }
+        .mk-ult-banner {
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-family: Impact, 'Arial Black', sans-serif;
+            white-space: nowrap;
+            padding: 8px 26px;
+            background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.88) 15%, rgba(0, 0, 0, 0.88) 85%, transparent);
+            border-top: 2px solid var(--ult);
+            border-bottom: 2px solid var(--ult);
+            animation: ultBanner 1.6s ease-out forwards;
+        }
+        .mk-ult-banner small { display: block; font-size: 12px; letter-spacing: 3px; color: #e5e7eb; }
+        .mk-ult-banner b { display: block; font-size: 30px; letter-spacing: 2px; color: var(--ult); text-shadow: 0 0 14px var(--ult), 2px 2px 0 #000; }
+        @keyframes ultBanner {
+            0% { opacity: 0; transform: translate(10%, -50%) skewX(-12deg); }
+            15% { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg); }
+            80% { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg); }
+            100% { opacity: 0; transform: translate(-110%, -50%) skewX(-12deg); }
+        }
+        .fx-orb { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+            background: radial-gradient(circle, #fff 0 18%, var(--ult) 45%, transparent 72%);
+            box-shadow: 0 0 20px var(--ult), 0 0 40px var(--ult); }
+        .fx-disc { width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+            border: 5px solid #e2e8f0; border-top-color: #fff; border-bottom-color: #64748b;
+            box-shadow: 0 0 14px #cbd5e1, inset 0 0 8px #94a3b8; }
+        .fx-line { height: 5px; margin-top: -2.5px; transform-origin: 0 50%; border-radius: 3px; }
+        .fx-line.chain { background: repeating-linear-gradient(90deg, #a16207 0 6px, #fde68a 6px 9px); box-shadow: 0 0 10px var(--ult); }
+        .fx-line.chain::after { content: ''; position: absolute; right: -10px; top: -7px; border-left: 16px solid #fbbf24; border-top: 9px solid transparent; border-bottom: 9px solid transparent; filter: drop-shadow(0 0 6px #f97316); }
+        .fx-line.beam { height: 16px; margin-top: -8px; border-radius: 10px;
+            background: linear-gradient(180deg, transparent, var(--ult) 25%, #fff 50%, var(--ult) 75%, transparent);
+            box-shadow: 0 0 22px var(--ult), 0 0 44px var(--ult); }
+        .fx-ring { width: 70px; height: 24px; margin: -12px 0 0 -35px; border-radius: 50%; border: 4px solid var(--ult); box-shadow: 0 0 16px var(--ult); }
+        .fx-burst { width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%;
+            background: radial-gradient(circle, #fff 0 12%, var(--ult) 35%, transparent 70%); }
+        .fx-spark { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--ult), 0 0 14px var(--ult); }
+        .fx-ghost { height: 86px; transform: translate(-50%, -100%); opacity: 0.55;
+            filter: brightness(1.5) sepia(1) hue-rotate(70deg) saturate(5) drop-shadow(0 0 10px #22c55e); }
+        .fx-bolt { overflow: visible; filter: drop-shadow(0 0 6px var(--ult)) drop-shadow(0 0 14px var(--ult)); }
+
+        .mk-tier.ko-hit.imp-burn .mk-standing-fighter { filter: brightness(1.3) sepia(1) saturate(6) hue-rotate(-20deg) drop-shadow(0 0 14px #f97316); }
+        .mk-tier.ko-hit.imp-freeze .mk-standing-fighter { animation: none; transform: rotate(-4deg);
+            filter: brightness(1.25) sepia(1) hue-rotate(155deg) saturate(3.5) drop-shadow(0 0 14px #67e8f9); }
+        .mk-tier.ko-hit.imp-shock .mk-standing-fighter { animation: koHit 0.5s ease-out forwards, shockFlicker 0.12s steps(2) 5; }
+        @keyframes shockFlicker { 0% { filter: brightness(2.2) drop-shadow(0 0 12px #38bdf8); } 100% { filter: invert(1) brightness(1.4); } }
+        .mk-tier.ko-hit.imp-quake .mk-standing-fighter { filter: brightness(1.2) sepia(1) hue-rotate(230deg) saturate(3) drop-shadow(0 0 14px #a855f7); }
+        .mk-tier.ko-hit.imp-slash .mk-standing-fighter { filter: brightness(1.6) grayscale(0.4) drop-shadow(0 0 12px #e2e8f0); }
+        .mk-tier.ko-hit.imp-hit .mk-standing-fighter { filter: brightness(1.4) sepia(1) hue-rotate(70deg) saturate(4) drop-shadow(0 0 12px #22c55e); }
+        .mk-ult-tip { text-align: center; color: #fca5a5; font-size: 12px; margin-top: 12px; letter-spacing: 0.5px; }
+    </style>
+</head>
+<body>
+
+    <!-- Sticky Top Header & Navigation -->
+    <div style="position: sticky; top: 0; z-index: 1000;">
+        <header>
+            <div class="brand-area">
+                <div class="logo-container">
+                    <img src="/images/mhc-logo.png" alt="May Harvest Corporation Logo" class="mhc-logo">
+                </div>
+                <div class="brand-text">
+                    <h1>MAY HARVEST CORPORATION</h1>
+                    <h2>SAP DOCUMENTATION SPEED LEADERBOARD</h2>
+                    <small>Live Battle Tower &bull; Admin &amp; SAP Analyst Exclusive</small>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="conn-status">
+                    <span class="conn-dot online"></span>
+                    <span id="lbPeriodLabel">Daily Ranking</span>
+                </div>
+                <div id="clock">--:--:--</div>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="navbar">
+            <a href="/" class="nav-link" data-screen="register">🚛 Gate Registration</a>
+            <a href="/dispatch" class="nav-link" data-screen="dispatch">📋 Dispatcher Station</a>
+            <a href="/display" class="nav-link" target="_blank" data-screen="display">📺 Live TV Queue Board ↗</a>
+            <a href="/reports" class="nav-link" data-screen="reports">📊 Reports &amp; Logs</a>
+            <a href="/sap-tv" class="nav-link" target="_blank" data-screen="sap-tv">🗂️ Live TV (SAP Documentation) ↗</a>
+            <a href="/sap-leaderboard" class="nav-link active" data-screen="sap-leaderboard" data-roles="admin,sapanalyst">🏆 SAP Speed Leaderboard</a>
+        </nav>
+    </div>
+
+    <div class="lb-page-wrap">
+        <div class="lb-top-controls">
+            <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <div class="lb-mode-tabs">
+                    <button type="button" class="lb-mode-btn active" id="btnModeDaily" onclick="switchLeaderboardPeriod('daily')">📅 DAILY RANKING</button>
+                    <button type="button" class="lb-mode-btn" id="btnModeWeekly" onclick="switchLeaderboardPeriod('weekly')">🗓️ WEEKLY RANKING (7 DAYS)</button>
+                </div>
+                <div style="font-size:12px; color:#cbd5e1;" id="lbSummaryStats">Target SLA: <strong style="color:#4ade80;">&le; 15.0 mins/truck</strong></div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="lb-action-btn" style="background:#dc2626; color:#fff;" id="btnAscendMK" onclick="window.ascendMKTower && window.ascendMKTower()">
+                    🔥 TEST ULTIMATE RANK-UP
+                </button>
+                <button type="button" class="lb-action-btn" style="background:#7c3aed; color:#fff;" id="btnRandomUlt" onclick="window.randomUltimateMK && window.randomUltimateMK()">
+                    🎲 RANDOM ULTIMATE
+                </button>
+                <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
+                    🔊 SFX: ON
+                </button>
+                <button type="button" class="lb-action-btn" style="background:#334155; color:#fff;" onclick="fetchLiveLeaderboard(true)">
+                    🔄 Sync Live Data
+                </button>
+            </div>
+        </div>
+
+        <!-- Fair Scoring Rules Banner -->
+        <div class="lb-rules-banner">
+            <div class="lb-rule-card" style="border-left-color:#38bdf8;">
+                <strong>⚡ 1. Truck Volume Plus Points (-0.3m / truck)</strong>
+                Mas maraming na-process na trucks = mas malaking time bonus credit (e.g. 15 trucks = <strong>-4.5m bonus</strong> + <strong>+150 Vol Pts</strong>).
+            </div>
+            <div class="lb-rule-card" style="border-left-color:#a855f7;">
+                <strong>📝 2. Valid Note / Remarks Consideration (Max 15.0m Cap)</strong>
+                Kapag tumagal(&gt;15m) pero may nilagay na <strong>Note / Remarks</strong> na rason, kino-consider ito at kina-cap sa <strong>15.0m SLA</strong> para hindi mabaon sa baba!
+            </div>
+            <div class="lb-rule-card" style="border-left-color:#f59e0b;">
+                <strong>👑 3. Strictly #1 Top Rank = Grand Champion</strong>
+                Tanging ang kasalukuyang <strong>Rank #1</strong> lamang ang may hawak ng korona at <strong>GRAND CHAMPION</strong> title. Kapag na-K.O. ang #1, lilipat ang korona sa bagong #1.
+            </div>
+        </div>
+
+        <div class="mk-arena">
+            <div class="mk-title-wrap">
+                <div class="mk-title">MHC BATTLE TOWER</div>
+                <div class="mk-subtitle" id="mkSubtitleText">SPEED + VOLUME BONUS + REMARKS CONSIDERATION &bull; FINISH THE DOCUMENTATION!</div>
+            </div>
+
+            <div class="mk-tower" id="mkTower">
+                <!-- Populated dynamically with all 8 SAP Analysts and their assigned MK characters -->
+            </div>
+            <div class="mk-ult-tip">
+                Tip: Click any fighter to unleash their authentic Mortal Kombat Ultimate &amp; Arcade Sound Effects on the analyst ranked above them!
+            </div>
+        </div>
+    </div>
+
+    <script>
+    if (typeof verifyAuth === 'function') verifyAuth(true);
+
+    function updateClock() {
+        const el = document.getElementById('clock');
+        if (el) el.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Fixed character roster (Louell Santos = Sub-Zero & Marlo Romasanta = Jax)
+    const ANALYST_CHARACTERS = {
+        'Roi Santos':       { key: 'liukang',    img: '/mk_avatars/liu_kang_nobg.png',    defaultRawAvg: 11.2, defaultTrucks: 19, defaultNotes: 2, defaultNoteSaved: 2.1 },
+        'Grant Gener':      { key: 'raiden',     img: '/mk_avatars/raiden_nobg.png',      defaultRawAvg: 13.4, defaultTrucks: 16, defaultNotes: 1, defaultNoteSaved: 1.4 },
+        'Gerwin Cristobal': { key: 'kunglao',    img: '/mk_avatars/kung_lao_nobg.png',    defaultRawAvg: 16.5, defaultTrucks: 14, defaultNotes: 2, defaultNoteSaved: 2.4 },
+        'Julius San Jose':  { key: 'scorpion',   img: '/mk_avatars/scorpion_nobg.png',    defaultRawAvg: 19.6, defaultTrucks: 12, defaultNotes: 1, defaultNoteSaved: 2.0 },
+        'Aron Detiquiz':    { key: 'shaokahn',   img: '/mk_avatars/shao_kahn_nobg.png',   defaultRawAvg: 22.8, defaultTrucks: 11, defaultNotes: 2, defaultNoteSaved: 3.1 },
+        'Louell Santos':    { key: 'subzero',    img: '/mk_avatars/sub_zero_nobg.png',    defaultRawAvg: 24.5, defaultTrucks: 10, defaultNotes: 1, defaultNoteSaved: 1.8 },
+        'Marlo Romasanta':  { key: 'jax',        img: '/mk_avatars/jax_nobg.png',         defaultRawAvg: 27.8, defaultTrucks: 8,  defaultNotes: 1, defaultNoteSaved: 1.5 },
+        'Erick Gulinao':    { key: 'johnnycage', img: '/mk_avatars/johnny_cage_nobg.png', defaultRawAvg: 31.2, defaultTrucks: 7,  defaultNotes: 0, defaultNoteSaved: 0.0 }
+    };
+
+    const ULT = {
+        liukang:    { move: 'DRAGON FLAME',       color: '#f97316', kind: 'fireball',  impact: 'burn' },
+        raiden:     { move: 'THUNDER GOD STRIKE', color: '#38bdf8', kind: 'lightning', impact: 'shock' },
+        kunglao:    { move: 'RAZOR HAT',          color: '#e2e8f0', kind: 'disc',      impact: 'slash' },
+        shaokahn:   { move: 'WRATH HAMMER',       color: '#a855f7', kind: 'hammer',    impact: 'quake' },
+        scorpion:   { move: 'HELLFIRE SPEAR',     color: '#f59e0b', kind: 'spear',     impact: 'burn' },
+        jax:        { move: 'SEISMIC SLAM',       color: '#fb923c', kind: 'shockwave', impact: 'quake' },
+        subzero:    { move: 'DEEP FREEZE',        color: '#67e8f9', kind: 'beam',      impact: 'freeze' },
+        johnnycage: { move: 'STAR POWER DASH',    color: '#4ade80', kind: 'dash',      impact: 'hit' }
+    };
+
+    const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed (+10 Vol Pts)
+    const NOTE_CONSIDERATION_CAP = 15.0; // Trucks >15m with valid remarks are capped at 15.0m SLA
+
+    let currentPeriod = 'daily';
+    let previousOrder = [];
+    let sfxMuted = false;
+    let audioCtx = null;
+    let busy = false;
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+    // ===================== AUTHENTIC MORTAL KOMBAT ARCADE AUDIO ENGINE (0 KB BANDWIDTH) =====================
+    function getAudioCtx() {
+        if (sfxMuted) return null;
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        } catch (e) { return null; }
+    }
+
+    function makeNoiseBuffer(ctx, durationSec) {
+        const len = Math.floor(ctx.sampleRate * durationSec);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        return buf;
+    }
+
+    // Deep pitch-shifted Mortal Kombat Announcer Voice ("Finish Him!", "Get over here!", "Flawless Victory!")
+    function speakMKVoice(text, opts = {}) {
+        if (sfxMuted || !('speechSynthesis' in window)) return;
+        try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.pitch = opts.pitch !== undefined ? opts.pitch : 0.35; // Deep Shao Kahn / MK Announcer growl
+            u.rate  = opts.rate  !== undefined ? opts.rate  : 0.92;
+            u.volume = 1.0;
+            const voices = window.speechSynthesis.getVoices() || [];
+            const maleVoice = voices.find(v => /david|mark|george|guy|daniel|james|male/i.test(v.name) && v.lang.startsWith('en')) || voices[0];
+            if (maleVoice) u.voice = maleVoice;
+            window.speechSynthesis.speak(u);
+        } catch (e) {}
+    }
+
+    // MK "FINISH HIM!" Arcade Sting + Announcer Callout on Charge
+    function playChargeSfx(key) {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // Classic MK Suspense Brass / Low Sawtooth Sting
+        [110, 116.54, 164.81].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 0.45);
+            g.gain.setValueAtTime(0.08, now);
+            g.gain.exponentialRampToValueAtTime(0.002, now + 0.48);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + 0.48);
+        });
+
+        if (key !== 'scorpion' && key !== 'raiden' && key !== 'shaokahn') {
+            speakMKVoice('Finish Him!', { pitch: 0.3, rate: 0.95 });
+        }
+    }
+
+    // Character-specific Authentic Mortal Kombat Arcade Move Audio
+    function playLaunchSfx(key) {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        if (key === 'liukang') {
+            // Liu Kang Bicycle Kick / Dragon Fire: High-pitched FM Dragon Cry ("Wataaaah!") + Roaring Flame Whoosh
+            const cry = ctx.createOscillator();
+            const mod = ctx.createOscillator();
+            const modGain = ctx.createGain();
+            const cg = ctx.createGain();
+            cry.type = 'sawtooth';
+            cry.frequency.setValueAtTime(520, now);
+            cry.frequency.exponentialRampToValueAtTime(980, now + 0.18);
+            cry.frequency.exponentialRampToValueAtTime(640, now + 0.48);
+            mod.frequency.setValueAtTime(28, now);
+            modGain.gain.setValueAtTime(45, now);
+            cg.gain.setValueAtTime(0.22, now);
+            cg.gain.exponentialRampToValueAtTime(0.005, now + 0.5);
+            mod.connect(modGain); modGain.connect(cry.frequency);
+            cry.connect(cg); cg.connect(ctx.destination);
+            mod.start(now); cry.start(now); mod.stop(now + 0.5); cry.stop(now + 0.5);
+
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuffer(ctx, 0.55);
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(320, now);
+            filter.frequency.exponentialRampToValueAtTime(1400, now + 0.25);
+            filter.frequency.exponentialRampToValueAtTime(380, now + 0.55);
+            filter.Q.value = 2.2;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.38, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+            src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+            src.start(now);
+        } else if (key === 'raiden') {
+            // Raiden Torpedo War Cry ("AYBABABAYA!") + High-Voltage Arcade Lightning Crackle
+            speakMKVoice('Thunder Take You!', { pitch: 0.6, rate: 1.25 });
+            for (let i = 0; i < 5; i++) {
+                const t = now + i * 0.1;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(2200 - i * 280, t);
+                osc.frequency.exponentialRampToValueAtTime(120, t + 0.095);
+                g.gain.setValueAtTime(0.24, t);
+                g.gain.exponentialRampToValueAtTime(0.005, t + 0.095);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(t); osc.stop(t + 0.095);
+            }
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuffer(ctx, 0.65);
+            const lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass'; lp.frequency.setValueAtTime(950, now);
+            const g2 = ctx.createGain();
+            g2.gain.setValueAtTime(0.35, now);
+            g2.gain.exponentialRampToValueAtTime(0.01, now + 0.65);
+            src.connect(lp); lp.connect(g2); g2.connect(ctx.destination);
+            src.start(now);
+        } else if (key === 'kunglao') {
+            // Kung Lao Razor Hat Throw: High-speed metallic slicing blade buzz + air slice
+            for (let i = 0; i < 8; i++) {
+                const t = now + i * 0.065;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(1200 + (i % 2) * 600, t);
+                osc.frequency.exponentialRampToValueAtTime(2800, t + 0.06);
+                g.gain.setValueAtTime(0.18, t);
+                g.gain.exponentialRampToValueAtTime(0.008, t + 0.06);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(t); osc.stop(t + 0.06);
+            }
+        } else if (key === 'shaokahn') {
+            // Shao Kahn Wrath Hammer + Iconic Taunt ("You Weak Pathetic Fool!" / Deep Hammer Crush)
+            speakMKVoice('Feel the wrath of Shao Kahn!', { pitch: 0.2, rate: 0.88 });
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, now);
+            osc.frequency.exponentialRampToValueAtTime(38, now + 0.45);
+            g.gain.setValueAtTime(0.38, now);
+            g.gain.exponentialRampToValueAtTime(0.005, now + 0.45);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + 0.45);
+        } else if (key === 'scorpion') {
+            // Scorpion Kunai Rope Harpoon Zip + Iconic "GET OVER HERE!"
+            for (let i = 0; i < 6; i++) {
+                const t = now + i * 0.042;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(1600 + i * 360, t);
+                g.gain.setValueAtTime(0.18, t);
+                g.gain.exponentialRampToValueAtTime(0.005, t + 0.04);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(t); osc.stop(t + 0.04);
+            }
+            speakMKVoice('Get over here!', { pitch: 0.45, rate: 1.15 });
+        } else if (key === 'jax') {
+            // Jax Bionic Ground Pound ("Gotcha!") + Triple Sub-Bass Earthquake Slam
+            speakMKVoice('Gotcha!', { pitch: 0.4, rate: 1.05 });
+            for (let i = 0; i < 3; i++) {
+                const t = now + i * 0.14;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(150, t);
+                osc.frequency.exponentialRampToValueAtTime(32, t + 0.25);
+                g.gain.setValueAtTime(0.42, t);
+                g.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(t); osc.stop(t + 0.25);
+            }
+        } else if (key === 'subzero') {
+            // Sub-Zero Ice Freeze Blast: Classic MK Crystalline FM Ice Shatter + Cryo Wind Hiss
+            [1480, 1975, 2489, 3135, 3951].forEach((f, idx) => {
+                const t = now + idx * 0.05;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f, t);
+                g.gain.setValueAtTime(0.17, t);
+                g.gain.exponentialRampToValueAtTime(0.003, t + 0.26);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(t); osc.stop(t + 0.26);
+            });
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuffer(ctx, 0.42);
+            const hp = ctx.createBiquadFilter();
+            hp.type = 'highpass'; hp.frequency.setValueAtTime(2600, now);
+            const ng = ctx.createGain();
+            ng.gain.setValueAtTime(0.24, now);
+            ng.gain.exponentialRampToValueAtTime(0.005, now + 0.42);
+            src.connect(hp); hp.connect(ng); ng.connect(ctx.destination);
+            src.start(now);
+        } else if (key === 'johnnycage') {
+            // Johnny Cage Shadow Kick: Classic MK Phase-Filtered Green Shadow Whoosh
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(1180, now + 0.34);
+            g.gain.setValueAtTime(0.26, now);
+            g.gain.exponentialRampToValueAtTime(0.005, now + 0.36);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + 0.36);
+        }
+    }
+
+    // Play Authentic Mortal Kombat Uppercut K.O. Impact + Deep Chinese Arena Gong
+    function playKoSfx(impactType) {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // 1. Heavy MK Uppercut Bass Thud
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(165, now);
+        osc.frequency.exponentialRampToValueAtTime(26, now + 0.48);
+        g.gain.setValueAtTime(0.55, now);
+        g.gain.exponentialRampToValueAtTime(0.005, now + 0.48);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.48);
+
+        // 2. Crisp Impact Crunch / Ice Shatter
+        const src = ctx.createBufferSource();
+        src.buffer = makeNoiseBuffer(ctx, 0.4);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(impactType === 'freeze' ? 3800 : 1200, now);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.38, now);
+        ng.gain.exponentialRampToValueAtTime(0.005, now + 0.4);
+        src.connect(lp); lp.connect(ng); ng.connect(ctx.destination);
+        src.start(now);
+
+        // 3. Classic Mortal Kombat Metallic Arena Gong (Inharmonic FMpartials)
+        [130.81, 196.0, 233.08, 311.13, 466.16].forEach((freq, i) => {
+            const o = ctx.createOscillator();
+            const og = ctx.createGain();
+            o.type = i % 2 === 0 ? 'triangle' : 'sine';
+            o.frequency.setValueAtTime(freq, now + 0.04);
+            og.gain.setValueAtTime(0.14 / (i * 0.5 + 1), now + 0.04);
+            og.gain.exponentialRampToValueAtTime(0.0008, now + 1.15);
+            o.connect(og); og.connect(ctx.destination);
+            o.start(now + 0.04); o.stop(now + 1.15);
+        });
+    }
+
+    // ===================== FAIR SCORING & RANKING ENGINE =====================
+    function parseTimeStrToMinutes(str) {
+        if (!str) return null;
+        const s = String(str).trim();
+        const m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+        if (!m) return null;
+        let hh = parseInt(m[1], 10);
+        const mm = parseInt(m[2], 10);
+        const ss = m[3] ? parseInt(m[3], 10) : 0;
+        const ampm = m[4] ? m[4].toUpperCase() : null;
+        if (ampm === 'PM' && hh < 12) hh += 12;
+        if (ampm === 'AM' && hh === 12) hh = 0;
+        return hh * 60 + mm + ss / 60;
+    }
+
+    function computeRankingsFromTrucks(trucks) {
+        const stats = {};
+        Object.keys(ANALYST_CHARACTERS).forEach(name => {
+            stats[name] = {
+                name,
+                char: ANALYST_CHARACTERS[name],
+                rawDurations: [],
+                consideredDurations: [],
+                trucksClosed: 0,
+                notedCount: 0,
+                totalNoteSavedMins: 0
+            };
+        });
+
+        let totalCompletedDocs = 0;
+        (trucks || []).forEach(t => {
+            const name = t.sap_analyst;
+            if (!name || !stats[name]) return;
+            if (t.sap_doc_start && t.sap_doc_end) {
+                const startM = parseTimeStrToMinutes(t.sap_doc_start);
+                const endM = parseTimeStrToMinutes(t.sap_doc_end);
+                if (startM !== null && endM !== null) {
+                    let diff = endM - startM;
+                    if (diff < 0) diff += 1440;
+                    if (diff >= 0.1 && diff <= 360) {
+                        const hasValidNote = t.remarks && String(t.remarks).trim().length >= 3;
+                        let effectiveDiff = diff;
+                        // Rule 2: If processing took > 15.0m AND has a valid reason/remarks, grant consideration (cap at 15.0m SLA)
+                        if (hasValidNote && diff > NOTE_CONSIDERATION_CAP) {
+                            effectiveDiff = NOTE_CONSIDERATION_CAP;
+                            stats[name].notedCount++;
+                            stats[name].totalNoteSavedMins += (diff - NOTE_CONSIDERATION_CAP);
+                        } else if (hasValidNote) {
+                            stats[name].notedCount++;
+                        }
+                        stats[name].rawDurations.push(diff);
+                        stats[name].consideredDurations.push(effectiveDiff);
+                        stats[name].trucksClosed++;
+                        totalCompletedDocs++;
+                    }
+                }
+            }
+        });
+
+        const list = Object.values(stats).map(item => {
+            if (totalCompletedDocs === 0) {
+                // Baseline seed with Volume Bonus & Note Consideration applied
+                const rawAvg = item.char.defaultRawAvg;
+                const trucksCount = item.char.defaultTrucks;
+                const noteSaved = item.char.defaultNoteSaved || 0;
+                const volBonus = Number((trucksCount * VOLUME_BONUS_PER_TRUCK).toFixed(1));
+                const netScore = Number(Math.max(1.0, rawAvg - noteSaved - volBonus).toFixed(1));
+                return {
+                    name: item.name,
+                    char: item.char,
+                    rawAvg,
+                    netScore,
+                    volBonus,
+                    volPoints: trucksCount * 10,
+                    noteSaved: Number(noteSaved.toFixed(1)),
+                    notedCount: item.char.defaultNotes || 0,
+                    trucksClosed: trucksCount,
+                    hasLiveDocs: true
+                };
+            }
+
+            if (item.consideredDurations.length === 0) {
+                return {
+                    name: item.name,
+                    char: item.char,
+                    rawAvg: null,
+                    netScore: null,
+                    volBonus: 0,
+                    volPoints: 0,
+                    noteSaved: 0,
+                    notedCount: 0,
+                    trucksClosed: 0,
+                    hasLiveDocs: false
+                };
+            }
+
+            const rawAvg = Number((item.rawDurations.reduce((a, b) => a + b, 0) / item.rawDurations.length).toFixed(1));
+            const consideredAvg = item.consideredDurations.reduce((a, b) => a + b, 0) / item.consideredDurations.length;
+            const noteSaved = Number(Math.max(0, rawAvg - consideredAvg).toFixed(1));
+            const volBonus = Number((item.trucksClosed * VOLUME_BONUS_PER_TRUCK).toFixed(1));
+            const netScore = Number(Math.max(1.0, consideredAvg - volBonus).toFixed(1));
+
+            return {
+                name: item.name,
+                char: item.char,
+                rawAvg,
+                netScore,
+                volBonus,
+                volPoints: item.trucksClosed * 10,
+                noteSaved,
+                notedCount: item.notedCount,
+                trucksClosed: item.trucksClosed,
+                hasLiveDocs: true
+            };
+        });
+
+        // Sort strictly by lowest Net Score (fastest net effective speed after Volume Bonus & Remarks Consideration)
+        list.sort((a, b) => {
+            if (a.hasLiveDocs && !b.hasLiveDocs) return -1;
+            if (!a.hasLiveDocs && b.hasLiveDocs) return 1;
+            if (a.hasLiveDocs && b.hasLiveDocs) {
+                if (a.netScore !== b.netScore) return a.netScore - b.netScore;
+                return b.trucksClosed - a.trucksClosed;
+            }
+            return a.char.defaultRawAvg - b.char.defaultRawAvg;
+        });
+
+        return { list, totalCompletedDocs };
+    }
+
+    function applyDualImageSplit(container) {
+        container.querySelectorAll('.mk-standing-fighter').forEach((w, i) => {
+            const img = w.querySelector('img');
+            if (!img || w.querySelector('.fx-body')) return;
+            const body = img.cloneNode();
+            img.classList.add('fx-base');
+            body.classList.add('fx-body');
+            w.style.setProperty('--dly', (i * 0.27) + 's');
+            w.appendChild(body);
+        });
+    }
+
+    // Re-number all tiers strictly by their current DOM position so ONLY Rank #1 is GRAND CHAMPION
+    function syncRanksAndChampionInDom() {
+        const tower = document.getElementById('mkTower');
+        if (!tower) return;
+        // In column-reverse flex, last DOM element (.mk-tier) is at the very top (#1), first DOM element is #8
+        const tiers = [...tower.querySelectorAll('.mk-tier')];
+        const total = tiers.length;
+        tiers.forEach((tier, domIdx) => {
+            const rankNum = total - domIdx; // domIdx === total-1 -> rank 1
+            const isChamp = rankNum === 1;
+            tier.classList.toggle('champion', isChamp);
+
+            const badge = tier.querySelector('.mk-rank-badge');
+            if (badge) badge.innerHTML = isChamp ? '👑 #1' : '#' + rankNum;
+
+            const nameEl = tier.querySelector('.mk-name');
+            if (nameEl) {
+                nameEl.style.color = isChamp ? '#fef08a' : '#fff';
+                nameEl.style.fontSize = isChamp ? '16.5px' : '15.5px';
+                const existingChampPill = nameEl.querySelector('.mk-champ-pill');
+                if (isChamp && !existingChampPill) {
+                    const pill = document.createElement('span');
+                    pill.className = 'mk-champ-pill';
+                    pill.textContent = '👑 GRAND CHAMPION';
+                    nameEl.appendChild(pill);
+                } else if (!isChamp && existingChampPill) {
+                    existingChampPill.remove();
+                }
+            }
+        });
+    }
+
+    function renderTower(rankedList) {
+        const tower = document.getElementById('mkTower');
+        if (!tower) return;
+
+        const reversed = [...rankedList].reverse();
+        tower.innerHTML = reversed.map((item, idx) => {
+            const rankNum = rankedList.length - idx;
+            const isChamp = rankNum === 1;
+            const cleanId = 'mk-' + item.name.replace(/\s+/g, '');
+            const netText = item.netScore !== null ? `${item.netScore.toFixed(1)}m NET` : '--';
+            const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
+
+            const statusBadge = isChamp
+                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 CHAMPION</div>`
+                : (item.netScore !== null && item.netScore <= 15
+                    ? `<div class="indicator-arrow indicator-up">▲ SLA MET</div>`
+                    : (item.netScore !== null && item.netScore <= 22
+                        ? `<div class="indicator-arrow indicator-neutral">● STANDARD</div>`
+                        : `<div class="indicator-arrow indicator-down">▼ NEEDS SPEED</div>`));
+
+            const notePill = item.noteSaved > 0
+                ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15m SLA">📝 Note Credited: -${item.noteSaved.toFixed(1)}m</span>`
+                : (item.notedCount > 0 ? `<span class="mk-bonus-pill pill-note">📝 ${item.notedCount} Note(s)</span>` : '');
+
+            const rawLine = item.rawAvg !== null
+                ? `Raw: ${item.rawAvg.toFixed(1)}m &rarr; Vol -${item.volBonus.toFixed(1)}m${item.noteSaved > 0 ? ' &bull; Note -' + item.noteSaved.toFixed(1) + 'm' : ''}`
+                : 'No completed docs yet';
+
+            return `
+            <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}">
+                <div class="mk-standing-fighter fighter-${item.char.key}">
+                    <img src="${item.char.img}" alt="${item.name}">
+                </div>
+                <div class="mk-rank-badge">${isChamp ? '👑 #1' : '#' + rankNum}</div>
+                <div class="mk-analyst-info">
+                    <div>
+                        <div class="mk-name" style="${isChamp ? 'color:#fef08a; font-size:16.5px;' : ''}">
+                            <span>${item.name}</span>
+                            ${isChamp ? '<span class="mk-champ-pill">👑 GRAND CHAMPION</span>' : ''}
+                        </div>
+                        <div class="mk-sub-meta">
+                            <span><strong>${item.trucksClosed}</strong> trucks</span>
+                            <span class="mk-bonus-pill pill-vol" title="+10 Volume Plus Points (-0.3m credit) per truck processed">⚡ +${item.volPoints} Vol Pts (-${item.volBonus.toFixed(1)}m)</span>
+                            ${notePill}
+                        </div>
+                    </div>
+                </div>
+                <div class="mk-metrics-col">
+                    <div class="mk-speed" style="color:${speedColor};">${netText}</div>
+                    <div class="mk-raw-speed">${rawLine}</div>
+                </div>
+                ${statusBadge}
+            </div>`;
+        }).join('');
+
+        applyDualImageSplit(tower);
+    }
+
+    // ===================== ULTIMATE ATTACK ANIMATION ENGINE =====================
+    const tower = document.getElementById('mkTower');
+
+    function fighterKey(tier) {
+        const f = tier.querySelector('.mk-standing-fighter');
+        const cls = f ? [...f.classList].find(c => c.startsWith('fighter-')) : null;
+        return cls ? cls.replace('fighter-', '') : 'liukang';
+    }
+    function center(el) {
+        const t = tower.getBoundingClientRect(), r = el.getBoundingClientRect();
+        return { x: r.left - t.left + r.width / 2, y: r.top - t.top + r.height / 2, top: r.top - t.top };
+    }
+    function layer() {
+        let l = tower.querySelector('.mk-fx-layer');
+        if (!l) { l = document.createElement('div'); l.className = 'mk-fx-layer'; tower.appendChild(l); }
+        return l;
+    }
+    function spawn(cls, x, y, color) {
+        const el = document.createElement('div');
+        el.className = cls;
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.setProperty('--ult', color);
+        layer().appendChild(el);
+        return el;
+    }
+    const anim = (el, kf, o) => el.animate(kf, Object.assign({ fill: 'forwards' }, o)).finished;
+
+    async function travel(cls, a, b, color, opts) {
+        const el = spawn(cls, a.x, a.y, color);
+        const dx = b.x - a.x, dy = b.y - a.y, arc = opts.arc || 0;
+        const trail = setInterval(() => {
+            const r = el.getBoundingClientRect(), t = tower.getBoundingClientRect();
+            const s = spawn('fx-spark', r.left - t.left + r.width / 2, r.top - t.top + r.height / 2, color);
+            anim(s, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.2) translateY(8px)' }], { duration: 350 }).then(() => s.remove());
+        }, 35);
+        await anim(el, [
+            { transform: 'translate(0,0) rotate(0) scale(0.6)' },
+            { transform: `translate(${dx / 2 + arc}px, ${dy / 2}px) rotate(${opts.spin ? 540 : 0}deg) scale(1.15)` },
+            { transform: `translate(${dx}px, ${dy}px) rotate(${opts.spin ? 1080 : 0}deg) scale(1)` }
+        ], { duration: opts.duration || 520, easing: 'ease-in' });
+        clearInterval(trail);
+        el.remove();
+    }
+    async function line(cls, a, b, color, hold, retract) {
+        const el = spawn('fx-line ' + cls, a.x, a.y, color);
+        const len = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        el.style.width = len + 'px';
+        await anim(el, [{ transform: `rotate(${ang}deg) scaleX(0)` }, { transform: `rotate(${ang}deg) scaleX(1)` }], { duration: 260, easing: 'ease-out' });
+        await wait(hold);
+        if (retract) await anim(el, [{ transform: `rotate(${ang}deg) scaleX(1)` }, { transform: `rotate(${ang}deg) scaleX(0)` }], { duration: 200, easing: 'ease-in' });
+        else await anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+        el.remove();
+    }
+    async function lightning(b, color) {
+        const ns = 'http://www.w3.org/2000/svg';
+        for (let k = 0; k < 3; k++) {
+            const svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('class', 'fx-bolt');
+            svg.style.cssText = `left:0;top:0;width:100%;height:100%;--ult:${color}`;
+            const startY = Math.max(b.y - 170, -30);
+            let pts = [], x = b.x + (Math.random() * 60 - 30);
+            for (let y = startY; y < b.y; y += 18) { pts.push(`${x},${y}`); x += Math.random() * 26 - 13; }
+            pts.push(`${b.x},${b.y}`);
+            const pl = document.createElementNS(ns, 'polyline');
+            pl.setAttribute('points', pts.join(' '));
+            pl.setAttribute('fill', 'none');
+            pl.setAttribute('stroke', k % 2 ? '#ffffff' : color);
+            pl.setAttribute('stroke-width', k % 2 ? '2' : '4');
+            svg.appendChild(pl);
+            layer().appendChild(svg);
+            await anim(svg, [{ opacity: 0 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }, { opacity: 0 }], { duration: 260 });
+            svg.remove();
+        }
+    }
+    async function rings(a, b, color, n) {
+        const jobs = [];
+        for (let i = 0; i < n; i++) {
+            const r = spawn('fx-ring', a.x, a.y + 30, color);
+            jobs.push(anim(r, [
+                { transform: 'translate(0,0) scale(0.4)', opacity: 1 },
+                { transform: `translate(${b.x - a.x}px, ${b.y - a.y + 20}px) scale(1.8)`, opacity: 0 }
+            ], { duration: 520, delay: i * 120, easing: 'ease-out' }).then(() => r.remove()));
+        }
+        await Promise.all(jobs);
+    }
+    async function dash(attacker, a, b) {
+        const src = attacker.querySelector('.mk-standing-fighter img').getAttribute('src');
+        const jobs = [];
+        for (let i = 0; i < 4; i++) {
+            const g = document.createElement('img');
+            g.src = src; g.className = 'fx-ghost';
+            g.style.left = a.x + 'px'; g.style.top = (a.y + 43) + 'px';
+            layer().appendChild(g);
+            jobs.push(anim(g, [
+                { transform: 'translate(-50%,-100%) translate(0,0)', opacity: 0.6 },
+                { transform: `translate(-50%,-100%) translate(${b.x - a.x + 30}px, ${b.y - a.y}px)`, opacity: 0 }
+            ], { duration: 420, delay: i * 70, easing: 'cubic-bezier(0.2,0.8,0.3,1)' }).then(() => g.remove()));
+        }
+        await Promise.all(jobs);
+    }
+    async function burst(b, color, big) {
+        const e = spawn('fx-burst', b.x, b.y, color);
+        for (let i = 0; i < 10; i++) {
+            const s = spawn('fx-spark', b.x, b.y, color), ang = Math.random() * Math.PI * 2, d = 40 + Math.random() * 50;
+            anim(s, [{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${Math.cos(ang) * d}px, ${Math.sin(ang) * d}px)`, opacity: 0 }], { duration: 500, easing: 'ease-out' }).then(() => s.remove());
+        }
+        await anim(e, [{ transform: 'scale(0)', opacity: 1 }, { transform: `scale(${big ? 3.2 : 2.2})`, opacity: 0 }], { duration: 480, easing: 'ease-out' });
+        e.remove();
+    }
+    function quake() { tower.classList.remove('mk-quake'); void tower.offsetWidth; tower.classList.add('mk-quake'); }
+
+    async function launch(kind, attacker, a, b, color) {
+        switch (kind) {
+            case 'fireball':  return travel('fx-orb', a, b, color, { arc: 70, duration: 520 });
+            case 'disc':      return travel('fx-disc', a, b, color, { arc: 110, duration: 560, spin: true });
+            case 'hammer':    await travel('fx-orb', a, { x: b.x, y: b.y - 60 }, color, { arc: -90, duration: 420 }); quake(); return;
+            case 'spear':     return line('chain', a, b, color, 180, true);
+            case 'beam':      return line('beam', a, b, color, 320, false);
+            case 'lightning': return lightning(b, color);
+            case 'shockwave': quake(); return rings(a, b, color, 3);
+            case 'dash':      return dash(attacker, a, b);
+        }
+    }
+
+    function setIndicator(tier, cls, text) {
+        const ind = tier.querySelector('.indicator-arrow');
+        if (!ind) return;
+        ind.removeAttribute('style');
+        ind.className = 'indicator-arrow ' + cls;
+        ind.textContent = text;
+    }
+
+    async function ultimateRankUp(attacker) {
+        if (busy || !attacker) return;
+        const target = attacker.nextElementSibling;
+        if (!target || !target.classList.contains('mk-tier')) return;
+        busy = true;
+        const key = fighterKey(attacker);
+        const u = ULT[key] || ULT.liukang;
+        const nameEl = attacker.querySelector('.mk-name span') || attacker.querySelector('.mk-name');
+        const name = nameEl ? nameEl.textContent.trim() : '';
+        const btn = document.getElementById('btnAscendMK');
+        const fa = attacker.querySelector('.mk-standing-fighter'), ft = target.querySelector('.mk-standing-fighter');
+        const a = center(fa), b = center(ft);
+
+        playChargeSfx(key);
+        attacker.style.setProperty('--ult', u.color);
+        attacker.classList.add('ult-charge', 'ko-jump');
+        const banner = spawn('mk-ult-banner', tower.clientWidth * 0.58, (a.y + b.y) / 2, u.color);
+        banner.innerHTML = `<small>${name.toUpperCase()} UNLEASHES</small><b>${u.move}!</b>`;
+        if (btn) btn.innerHTML = '\u26A1 ' + u.move + '!';
+        await wait(550);
+        attacker.classList.remove('ult-charge', 'ko-jump');
+
+        playLaunchSfx(key);
+        await launch(u.kind, attacker, a, b, u.color);
+
+        playKoSfx(u.impact);
+        banner.getAnimations().forEach(x => x.cancel());
+        banner.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+        target.classList.add('ko-hit', 'imp-' + u.impact);
+        attacker.classList.add('ko-strike');
+        if (u.impact === 'quake') quake();
+        burst(b, u.color, u.impact === 'quake');
+        const stamp = document.createElement('div');
+        stamp.className = 'mk-ko-stamp';
+        stamp.textContent = 'K.O.!';
+        target.appendChild(stamp);
+        if (btn) btn.innerHTML = '\uD83D\uDCA5 K.O.!';
+        await wait(850);
+
+        attacker.classList.remove('ko-strike');
+        attacker.classList.add('ko-rise');
+        target.classList.add('ko-drop');
+        await wait(650);
+
+        target.insertAdjacentElement('afterend', attacker);
+        attacker.classList.remove('ko-rise');
+        target.classList.remove('ko-drop', 'ko-hit', 'imp-' + u.impact);
+        stamp.remove();
+        banner.remove();
+
+        // Strictly re-sync ranks and ensure ONLY Rank #1 has GRAND CHAMPION crown
+        syncRanksAndChampionInDom();
+
+        const ba = attacker.querySelector('.mk-rank-badge'), bt = target.querySelector('.mk-rank-badge');
+        setIndicator(attacker, 'indicator-up', '\u25B2 +1 RANK UP!');
+        setIndicator(target, 'indicator-down', "\u25BC -1 K.O.'d");
+        [ba, bt].forEach(b => { if (b) { b.classList.remove('ko-badge-pop'); void b.offsetWidth; b.classList.add('ko-badge-pop'); } });
+        if (btn && ba) btn.innerHTML = '\uD83D\uDD25 ' + name.toUpperCase() + ' CLIMBED TO ' + ba.textContent.replace(/[^#0-9]/g, '');
+        busy = false;
+    }
+
+    window.ascendMKTower = function () {
+        const aron = document.getElementById('mk-AronDetiquiz');
+        if (aron && aron.nextElementSibling && aron.nextElementSibling.classList.contains('mk-tier')) {
+            ultimateRankUp(aron);
+        } else {
+            window.randomUltimateMK();
+        }
+    };
+
+    window.randomUltimateMK = function () {
+        const tiers = [...tower.querySelectorAll('.mk-tier')].filter(t => t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
+        if (tiers.length) ultimateRankUp(tiers[Math.floor(Math.random() * tiers.length)]);
+    };
+
+    window.toggleMkSfx = function () {
+        sfxMuted = !sfxMuted;
+        const sb = document.getElementById('btnMkSfx');
+        if (sb) sb.innerHTML = sfxMuted ? '\uD83D\uDD07 SFX: OFF' : '\uD83D\uDD0A SFX: ON';
+    };
+
+    tower.addEventListener('click', (e) => {
+        const f = e.target.closest('.mk-standing-fighter');
+        if (f) ultimateRankUp(f.closest('.mk-tier'));
+    });
+
+    async function switchLeaderboardPeriod(period) {
+        if (busy) return;
+        currentPeriod = period;
+        document.getElementById('btnModeDaily').classList.toggle('active', period === 'daily');
+        document.getElementById('btnModeWeekly').classList.toggle('active', period === 'weekly');
+        document.getElementById('lbPeriodLabel').textContent = period === 'daily' ? 'Daily Ranking' : 'Weekly Ranking (7 Days)';
+        previousOrder = [];
+        await fetchLiveLeaderboard(true);
+    }
+
+    async function fetchLiveLeaderboard(forceRender) {
+        if (busy) return;
+        try {
+            const token = (typeof getAuthToken === 'function')
+                ? getAuthToken()
+                : (localStorage.getItem('mhc_auth_token') || sessionStorage.getItem('mhc_auth_token'));
+            const url = currentPeriod === 'daily'
+                ? '/api/sap-leaderboard?period=daily'
+                : '/api/sap-leaderboard?period=weekly';
+            const res = await fetch(url, {
+                headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+            });
+            const data = await res.json();
+            const trucks = (data && data.trucks) ? data.trucks : [];
+            const { list, totalCompletedDocs } = computeRankingsFromTrucks(trucks);
+
+            const sumEl = document.getElementById('lbSummaryStats');
+            if (sumEl) {
+                sumEl.innerHTML = totalCompletedDocs > 0
+                    ? `Live SAP Docs Completed: <strong style="color:#38bdf8;">${totalCompletedDocs} trucks</strong> &bull; Target SLA: <strong style="color:#4ade80;">&le; 15.0m</strong>`
+                    : `Target SLA: <strong style="color:#4ade80;">&le; 15.0 mins/truck</strong> &bull; <span style="color:#fbbf24;">Showing Baseline Seed (With Volume Bonus &amp; Remarks Consideration)</span>`;
+            }
+
+            const newOrder = list.map(x => x.name);
+
+            if (!forceRender && previousOrder.length === newOrder.length) {
+                let climberName = null;
+                for (let newIdx = 0; newIdx < newOrder.length; newIdx++) {
+                    const name = newOrder[newIdx];
+                    const oldIdx = previousOrder.indexOf(name);
+                    if (oldIdx > newIdx) {
+                        climberName = name;
+                        break;
+                    }
+                }
+                if (climberName) {
+                    const tierEl = document.getElementById('mk-' + climberName.replace(/\s+/g, ''));
+                    if (tierEl && tierEl.nextElementSibling && tierEl.nextElementSibling.classList.contains('mk-tier')) {
+                        await ultimateRankUp(tierEl);
+                    }
+                }
+            }
+
+            previousOrder = newOrder;
+            renderTower(list);
+        } catch (err) {
+            console.warn('Leaderboard fetch fallback:', err);
+            const { list } = computeRankingsFromTrucks([]);
+            renderTower(list);
+        }
+    }
+
+    try {
+        const socket = io();
+        socket.on('truck_status_changed', (truck) => {
+            if (!truck || truck.sap_doc_end || truck.sap_doc_start || truck.sap_analyst || truck.remarks) {
+                fetchLiveLeaderboard(false);
+            }
+        });
+        socket.on('sap_docs_transferred_to_warehouse', () => fetchLiveLeaderboard(false));
+    } catch (e) {}
+
+    fetchLiveLeaderboard(true);
+    </script>
+</body>
+</html>

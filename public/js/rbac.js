@@ -16,7 +16,8 @@
         '/register': 'register',
         '/dispatch': 'dispatch',
         '/reports': 'reports',
-        '/sap-tv': 'sap-tv'
+        '/sap-tv': 'sap-tv',
+        '/sap-leaderboard': 'sap-leaderboard'
     };
     const screen = PAGE_SCREEN[path];
     if (!screen) return; // login at display (TV) ay hindi binabantayan
