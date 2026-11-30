@@ -528,6 +528,36 @@
             color: #6ee7b7;
             border: 1px solid rgba(16, 185, 129, 0.5);
         }
+
+        .lb-ulti-reminder {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: linear-gradient(90deg, rgba(124, 45, 18, 0.92), rgba(180, 83, 9, 0.92), rgba(124, 45, 18, 0.92));
+            border: 1.5px solid #fbbf24;
+            border-radius: 10px;
+            padding: 10px 16px;
+            margin-bottom: 14px;
+            color: #fef08a;
+            font-size: 12.5px;
+            box-shadow: 0 0 22px rgba(245, 158, 11, 0.35);
+            animation: pulseUltiReady 1.8s infinite ease-in-out;
+        }
+        .pill-potential {
+            background: rgba(34, 197, 94, 0.22);
+            color: #4ade80;
+            border: 1px solid #22c55e;
+            white-space: nowrap;
+        }
+        .pill-remind {
+            background: rgba(239, 68, 68, 0.25);
+            color: #fca5a5;
+            border: 1px solid #ef4444;
+            white-space: nowrap;
+            animation: pulseUltiReady 1.2s infinite ease-in-out;
+        }
     </style>
 </head>
 <body>
@@ -594,6 +624,11 @@
                     🔄 Sync Live Data
                 </button>
             </div>
+        </div>
+
+        <div class="lb-ulti-reminder" id="ultiReminderBanner">
+            <div id="ultiReminderText"></div>
+            <div style="font-size:11px; color:#fde68a; font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">⚡ Click "UNLEASH ULTI" on any ready fighter (-10 Pts per Ultimate)</div>
         </div>
 
         <div class="mk-arena">
@@ -1084,6 +1119,66 @@
         });
     }
 
+    function computePotentialRankInfo(rankNum, availPts) {
+        if (rankNum === 1) {
+            return {
+                canClimb: false,
+                targetRank: 1,
+                ultisAvailable: Math.floor(availPts / ULTI_COST_POINTS),
+                label: '👑 Potential Rank: #1 (Defending Grand Champion)',
+                shortBadge: '🎯 Potential Rank: #1 (Apex)'
+            };
+        }
+        const ultisAvailable = Math.floor(availPts / ULTI_COST_POINTS);
+        if (ultisAvailable >= 1) {
+            const targetRank = Math.max(1, rankNum - ultisAvailable);
+            return {
+                canClimb: true,
+                targetRank,
+                ultisAvailable,
+                label: `🎯 Potential Rank: #${targetRank} (Use ${ultisAvailable * ULTI_COST_POINTS} Pts / ${ultisAvailable}x Ulti to climb from #${rankNum} → #${targetRank})`,
+                shortBadge: `🎯 Potential Rank: #${targetRank} (+${rankNum - targetRank} Rank Up Ready!)`
+            };
+        }
+        const ptsNeeded = ULTI_COST_POINTS - availPts;
+        const nextRank = Math.max(1, rankNum - 1);
+        return {
+            canClimb: false,
+            targetRank: nextRank,
+            ultisAvailable: 0,
+            ptsNeeded,
+            label: `🎯 Potential Rank: #${nextRank} (Need +${ptsNeeded} more pt${ptsNeeded === 1 ? '' : 's'} to Unleash Ulti)`,
+            shortBadge: `🎯 Potential Rank: #${nextRank} (Need +${ptsNeeded} pt${ptsNeeded === 1 ? '' : 's'})`
+        };
+    }
+
+    function updateGlobalUltiReminder() {
+        const banner = document.getElementById('ultiReminderBanner');
+        const textEl = document.getElementById('ultiReminderText');
+        if (!banner || !textEl) return;
+        const tiers = [...document.querySelectorAll('#mkTower .mk-tier')];
+        const total = tiers.length;
+        const readyPrompts = [];
+
+        tiers.forEach((t, domIdx) => {
+            const rankNum = total - domIdx;
+            const availPts = Number(t.dataset.availPts || 0);
+            const name = t.dataset.analyst || '';
+            if (rankNum > 1 && availPts >= ULTI_COST_POINTS) {
+                const steps = Math.floor(availPts / ULTI_COST_POINTS);
+                const potRank = Math.max(1, rankNum - steps);
+                readyPrompts.push(`<strong>${name}</strong> (#${rankNum}, <strong>${availPts} Pts</strong> available → Potential Rank <strong>#${potRank}</strong>)`);
+            }
+        });
+
+        if (readyPrompts.length > 0) {
+            banner.style.display = 'flex';
+            textEl.innerHTML = `🔔 <strong>REMINDER — UNUSED ULTIMATE POINTS AVAILABLE:</strong> ${readyPrompts.join(' &bull; ')}. Use your points now to unleash an Ultimate and climb the leaderboard!`;
+        } else {
+            banner.style.display = 'none';
+        }
+    }
+
     function renderTower(rankedList) {
         const tower = document.getElementById('mkTower');
         if (!tower) return;
@@ -1096,7 +1191,8 @@
             const netText = item.netScore !== null ? `${item.netScore.toFixed(1)}m NET` : '--';
             const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
 
-            const shiftRewardPreview = rankNum <= 5 ? `End-Shift Top ${rankNum}: +${SHIFT_TOP5_REWARDS[rankNum - 1]} pts` : '';
+            const pot = computePotentialRankInfo(rankNum, item.availPts);
+            const shiftRewardPreview = rankNum <= 5 ? `End-of-Shift Top ${rankNum} Reward: +${SHIFT_TOP5_REWARDS[rankNum - 1]} pts` : '';
 
             const statusBadge = isChamp
                 ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 (+10 SHIFT PTS)</div>`
@@ -1105,21 +1201,27 @@
                     : `<div class="indicator-arrow indicator-down">▼ RANK #${rankNum}</div>`);
 
             const notePill = item.noteSaved > 0
-                ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15m SLA">📝 Note: -${item.noteSaved.toFixed(1)}m</span>`
+                ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15.0m SLA">📝 Note Credit: -${item.noteSaved.toFixed(1)}m</span>`
                 : '';
 
             const shiftPill = item.shiftPts > 0
-                ? `<span class="mk-bonus-pill pill-shift" title="Accumulated End-of-Shift Top 1-5 Points">🏆 Shift Bonus: +${item.shiftPts} pts</span>`
+                ? `<span class="mk-bonus-pill pill-shift" title="Earned End-of-Shift Top 1-5 Bonus Points">🏆 Shift Bonus: +${item.shiftPts} pts</span>`
                 : '';
 
-            const unleashAction = (item.availPts > 0 && !isChamp)
-                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')">⚡ UNLEASH ULTI (${item.availPts} PTS)</button>`
-                : (isChamp && item.availPts > 0
+            const reminderPill = (pot.canClimb && !isChamp)
+                ? `<span class="mk-bonus-pill pill-remind" title="Reminder: Use your Ultimate Points to climb to Rank #${pot.targetRank}!">🔔 REMINDER: USE POINTS!</span>`
+                : '';
+
+            const unleashAction = (item.availPts >= ULTI_COST_POINTS && !isChamp)
+                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')" title="Consumes -${ULTI_COST_POINTS} Points to Unleash Ultimate &amp; K.O. Rank #${rankNum - 1}">⚡ UNLEASH ULTI (-${ULTI_COST_POINTS} PTS)</button>`
+                : (isChamp && item.availPts >= ULTI_COST_POINTS
                     ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 ULTI READY (${item.availPts} PTS)</span>`
-                    : `<span class="mk-unleash-locked" style="color:#ef4444;">🔒 0 PTS — NO ULTI</span>`);
+                    : (item.availPts > 0
+                        ? `<span class="mk-unleash-locked" style="color:#38bdf8;">🔋 ${item.availPts}/${ULTI_COST_POINTS} PTS (Need +${ULTI_COST_POINTS - item.availPts})</span>`
+                        : `<span class="mk-unleash-locked" style="color:#ef4444;">🔒 0 PTS — NO ULTI</span>`));
 
             return `
-            <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}" data-avail-pts="${item.availPts}">
+            <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}" data-avail-pts="${item.availPts}" data-total-pts="${item.totalPts}">
                 <div class="mk-standing-fighter fighter-${item.char.key}">
                     <img src="${item.char.img}" alt="${item.name}">
                 </div>
@@ -1129,7 +1231,9 @@
                         <div class="mk-name" style="${isChamp ? 'color:#fef08a; font-size:16.5px;' : ''}">
                             <span>${item.name}</span>
                             ${isChamp ? '<span class="mk-champ-pill">👑 GRAND CHAMPION</span>' : ''}
-                            <span class="mk-bonus-pill pill-total-pts">⭐ ${item.totalPts} Total Pts</span>
+                            <span class="mk-bonus-pill pill-total-pts" title="Available Ultimate Points: ${item.availPts} pts (Total Earned: ${item.totalPts} pts)">⭐ ${item.availPts} Pts Available</span>
+                            <span class="mk-bonus-pill pill-potential" title="${pot.label}">${pot.shortBadge}</span>
+                            ${reminderPill}
                         </div>
                         <div class="mk-sub-meta">
                             <span><strong>${item.trucksClosed}</strong> trucks (<strong>+${item.truckPts} pts</strong>)</span>
@@ -1137,8 +1241,8 @@
                             ${notePill}
                         </div>
                         <div class="mk-ulti-gauge-wrap">
-                            <div class="mk-ulti-bar-bg" title="Ulti Gauge: ${item.availPts} / ${ULTI_COST_POINTS} pts needed to Unleash Ultimate">
-                                <div class="mk-ulti-bar-fill ${item.ultiReady ? 'ready' : ''}" style="width:${item.ultiPct}%;"></div>
+                            <div class="mk-ulti-bar-bg" title="Ulti Gauge: ${item.availPts} / ${ULTI_COST_POINTS} pts (Each Ultimate costs -${ULTI_COST_POINTS} pts)">
+                                <div class="mk-ulti-bar-fill ${item.availPts >= ULTI_COST_POINTS ? 'ready' : ''}" style="width:${item.ultiPct}%;"></div>
                             </div>
                             ${unleashAction}
                         </div>
@@ -1153,6 +1257,7 @@
         }).join('');
 
         applyDualImageSplit(tower);
+        updateGlobalUltiReminder();
     }
 
     // ===================== ULTIMATE ATTACK ANIMATION ENGINE =====================
@@ -1305,41 +1410,91 @@
         });
     }
 
-    function updateTierPointsDisplay(tier, newAvailPts) {
-        if (!tier) return;
-        tier.dataset.availPts = String(newAvailPts);
-        const isChamp = tier.classList.contains('champion');
-        const fill = tier.querySelector('.mk-ulti-bar-fill');
-        const pct = Math.min(100, Math.round((newAvailPts / ULTI_COST_POINTS) * 100));
-        if (fill) {
-            fill.style.width = pct + '%';
-            fill.classList.toggle('ready', newAvailPts > 0);
-        }
-        const wrap = tier.querySelector('.mk-ulti-gauge-wrap');
-        if (wrap) {
+    function refreshAllPotentialRanksAndReminders() {
+        const tiers = [...document.querySelectorAll('#mkTower .mk-tier')];
+        const total = tiers.length;
+        tiers.forEach((tier, domIdx) => {
+            const rankNum = total - domIdx;
+            const isChamp = rankNum === 1;
+            const availPts = Number(tier.dataset.availPts || 0);
             const analystName = tier.dataset.analyst || '';
-            const oldAction = wrap.querySelector('.mk-unleash-btn, .mk-unleash-locked');
-            if (oldAction) oldAction.remove();
-            const span = document.createElement('span');
-            if (newAvailPts > 0 && !isChamp) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'mk-unleash-btn';
-                btn.textContent = `⚡ UNLEASH ULTI (${newAvailPts} PTS)`;
-                btn.onclick = () => window.unleashByAnalyst(analystName);
-                wrap.appendChild(btn);
-            } else if (newAvailPts > 0 && isChamp) {
-                span.className = 'mk-unleash-locked';
-                span.style.color = '#fde047';
-                span.textContent = `👑 ULTI READY (${newAvailPts} PTS)`;
-                wrap.appendChild(span);
-            } else {
-                span.className = 'mk-unleash-locked';
-                span.style.color = '#ef4444';
-                span.textContent = `🔒 0 PTS — NO ULTI`;
-                wrap.appendChild(span);
+            const pot = computePotentialRankInfo(rankNum, availPts);
+
+            const ptsBadge = tier.querySelector('.pill-total-pts');
+            if (ptsBadge) ptsBadge.textContent = `⭐ ${availPts} Pts Available`;
+
+            const potBadge = tier.querySelector('.pill-potential');
+            if (potBadge) {
+                potBadge.textContent = pot.shortBadge;
+                potBadge.title = pot.label;
             }
-        }
+
+            const nameRow = tier.querySelector('.mk-name');
+            const existingRemind = tier.querySelector('.pill-remind');
+            if (pot.canClimb && !isChamp) {
+                if (!existingRemind && nameRow) {
+                    const r = document.createElement('span');
+                    r.className = 'mk-bonus-pill pill-remind';
+                    r.textContent = '🔔 REMINDER: USE POINTS!';
+                    nameRow.appendChild(r);
+                }
+            } else if (existingRemind) {
+                existingRemind.remove();
+            }
+
+            const fill = tier.querySelector('.mk-ulti-bar-fill');
+            const pct = Math.min(100, Math.round((availPts / ULTI_COST_POINTS) * 100));
+            if (fill) {
+                fill.style.width = pct + '%';
+                fill.classList.toggle('ready', availPts >= ULTI_COST_POINTS);
+            }
+
+            const wrap = tier.querySelector('.mk-ulti-gauge-wrap');
+            if (wrap) {
+                const oldAction = wrap.querySelector('.mk-unleash-btn, .mk-unleash-locked');
+                if (oldAction) oldAction.remove();
+                if (availPts >= ULTI_COST_POINTS && !isChamp) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'mk-unleash-btn';
+                    btn.textContent = `⚡ UNLEASH ULTI (-${ULTI_COST_POINTS} PTS)`;
+                    btn.onclick = () => window.unleashByAnalyst(analystName);
+                    wrap.appendChild(btn);
+                } else if (availPts >= ULTI_COST_POINTS && isChamp) {
+                    const span = document.createElement('span');
+                    span.className = 'mk-unleash-locked';
+                    span.style.color = '#fde047';
+                    span.textContent = `👑 ULTI READY (${availPts} PTS)`;
+                    wrap.appendChild(span);
+                } else if (availPts > 0) {
+                    const span = document.createElement('span');
+                    span.className = 'mk-unleash-locked';
+                    span.style.color = '#38bdf8';
+                    span.textContent = `🔋 ${availPts}/${ULTI_COST_POINTS} PTS (Need +${ULTI_COST_POINTS - availPts})`;
+                    wrap.appendChild(span);
+                } else {
+                    const span = document.createElement('span');
+                    span.className = 'mk-unleash-locked';
+                    span.style.color = '#ef4444';
+                    span.textContent = '🔒 0 PTS — NO ULTI';
+                    wrap.appendChild(span);
+                }
+            }
+        });
+        updateGlobalUltiReminder();
+    }
+
+    async function persistSpentPointsToServer(analystName, cost) {
+        try {
+            const token = (typeof getAuthToken === 'function')
+                ? getAuthToken()
+                : (localStorage.getItem('mhc_auth_token') || sessionStorage.getItem('mhc_auth_token'));
+            await fetch('/api/sap-leaderboard/spend-points', {
+                method: 'POST',
+                headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { 'Authorization': 'Bearer ' + token } : {}),
+                body: JSON.stringify({ analyst: analystName, cost })
+            });
+        } catch (e) {}
     }
 
     async function ultimateRankUp(attacker, isAutoLiveOvertake = false) {
@@ -1351,18 +1506,20 @@
         const name = nameEl ? nameEl.textContent.trim() : (attacker.dataset.analyst || 'Analyst');
         const availPts = Number(attacker.dataset.availPts || 0);
 
-        // Rule: Strictly block Ultimate if analyst has 0 points (unless automatic live database rank overtake)
-        if (!isAutoLiveOvertake && availPts <= 0) {
+        // Strictly block Ultimate if analyst does not have enough points (10 Points required per Ultimate)
+        if (!isAutoLiveOvertake && availPts < ULTI_COST_POINTS) {
             playDeniedSfx();
-            alert(`🔒 Cannot Unleash Ultimate!\n\n${name} currently has 0 Points.\nProcess trucks (+1 pt per truck) or earn End-of-Shift Top 1–5 Points first to unlock Ultimate!`);
+            const needed = ULTI_COST_POINTS - availPts;
+            alert(`🔒 Insufficient Points to Unleash Ultimate!\n\n${name} currently has ${availPts} Point(s) (Requires ${ULTI_COST_POINTS} Points per Ultimate — Need +${needed} more Point${needed === 1 ? '' : 's'}).\n\nEarn points by processing trucks (+1 pt/truck) or End-of-Shift Top 1–5 Bonus!`);
             return;
         }
 
-        // Deduct points when manually unleashing Ultimate
+        // Deduct 10 points immediately when Ultimate is used
         if (!isAutoLiveOvertake) {
-            const deduct = availPts >= ULTI_COST_POINTS ? ULTI_COST_POINTS : 1;
-            spentUltiPoints[name] = (Number(spentUltiPoints[name]) || 0) + deduct;
-            updateTierPointsDisplay(attacker, Math.max(0, availPts - deduct));
+            const newAvail = Math.max(0, availPts - ULTI_COST_POINTS);
+            attacker.dataset.availPts = String(newAvail);
+            spentUltiPoints[name] = (Number(spentUltiPoints[name]) || 0) + ULTI_COST_POINTS;
+            persistSpentPointsToServer(name, ULTI_COST_POINTS);
         }
 
         busy = true;
@@ -1411,6 +1568,7 @@
 
         // Strictly re-sync ranks and ensure ONLY Rank #1 has GRAND CHAMPION crown
         syncRanksAndChampionInDom();
+        refreshAllPotentialRanksAndReminders();
 
         const ba = attacker.querySelector('.mk-rank-badge'), bt = target.querySelector('.mk-rank-badge');
         setIndicator(attacker, 'indicator-up', '\u25B2 +1 RANK UP!');
@@ -1452,14 +1610,14 @@
     };
 
     window.ascendMKTower = function () {
-        const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) > 0 && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
+        const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
             alert('🔒 No SAP Analyst currently has Points (> 0 pts) to unleash an Ultimate!\n\nProcess trucks (+1 pt per truck) or award End-of-Shift Top 1–5 Points first.');
             return;
         }
         const aron = document.getElementById('mk-AronDetiquiz');
-        if (aron && Number(aron.dataset.availPts || 0) > 0 && aron.nextElementSibling && aron.nextElementSibling.classList.contains('mk-tier')) {
+        if (aron && Number(aron.dataset.availPts || 0) >= ULTI_COST_POINTS && aron.nextElementSibling && aron.nextElementSibling.classList.contains('mk-tier')) {
             ultimateRankUp(aron, false);
         } else {
             ultimateRankUp(tiersWithPts[0], false);
@@ -1467,7 +1625,7 @@
     };
 
     window.randomUltimateMK = function () {
-        const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) > 0 && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
+        const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
             alert('🔒 Cannot Unleash Random Ultimate!\n\nAll analysts currently have 0 Points. Earn points by processing trucks (+1 pt/truck) or End-of-Shift bonus first.');
@@ -1512,6 +1670,7 @@
             const data = await res.json();
             const trucks = (data && data.trucks) ? data.trucks : [];
             if (data && data.shiftPoints) serverShiftPoints = data.shiftPoints;
+            if (data && data.spentPoints) spentUltiPoints = data.spentPoints;
             const { list, totalCompletedDocs } = computeRankingsFromTrucks(trucks);
 
             const sumEl = document.getElementById('lbSummaryStats');

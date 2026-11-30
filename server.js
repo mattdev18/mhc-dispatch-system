@@ -1241,9 +1241,15 @@ async function getCurrentShiftCutoff() {
 async function getSavedShiftPoints() {
     try {
         const row = await get(`SELECT value FROM settings WHERE key = ?`, [SAP_POINTS_EPOCH_Key]);
-        if (row && row.value) return JSON.parse(row.value);
+        if (row && row.value) {
+            const parsed = JSON.parse(row.value);
+            if (!parsed.scores) parsed.scores = {};
+            if (!parsed.spent) parsed.spent = {};
+            if (!Array.isArray(parsed.history)) parsed.history = [];
+            return parsed;
+        }
     } catch (e) {}
-    return { scores: {}, history: [] };
+    return { scores: {}, spent: {}, history: [] };
 }
 
 async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence End of Shift') {
@@ -1373,11 +1379,39 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
             effectiveCutoff,
             trucks: rows,
             shiftPoints: shiftPointsState.scores || {},
+            spentPoints: shiftPointsState.spent || {},
             lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null
         };
         sapLeaderboardCache[cacheKey] = payload;
         sapLeaderboardCache[tsKey] = now;
         res.json(payload);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// API: Spend / Deduct Ultimate Points When Analyst Unleashes Ultimate (Admin & SAP Analyst)
+app.post('/api/sap-leaderboard/spend-points', requireAuth, async (req, res) => {
+    try {
+        if (!['admin', 'sapanalyst'].includes(req.user.role)) {
+            return res.status(403).json({ success: false, error: 'Access Denied: Admin & SAP Analyst only.' });
+        }
+        const { analyst, cost } = req.body || {};
+        if (!analyst) return res.status(400).json({ success: false, error: 'Analyst name is required.' });
+        const deduct = Math.max(1, parseInt(cost, 10) || 1);
+
+        const state = await getSavedShiftPoints();
+        if (!state.spent) state.spent = {};
+        state.spent[analyst] = (Number(state.spent[analyst]) || 0) + deduct;
+
+        await run(
+            `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+            [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
+        );
+        sapLeaderboardCache.daily = null;
+        sapLeaderboardCache.weekly = null;
+        io.emit('sap_ulti_points_spent', { analyst, deduct, spentPoints: state.spent });
+        res.json({ success: true, analyst, deduct, spentPoints: state.spent });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -1389,7 +1423,7 @@ app.post('/api/sap-leaderboard/reset-points', requireAuth, async (req, res) => {
         if (req.user.role !== 'admin') {
             return res.status(403).json({ success: false, error: 'Access Denied: Only Administrator can reset saved points.' });
         }
-        const emptyState = { scores: {}, history: [] };
+        const emptyState = { scores: {}, spent: {}, history: [] };
         await run(
             `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
             [SAP_POINTS_EPOCH_Key, JSON.stringify(emptyState)]
