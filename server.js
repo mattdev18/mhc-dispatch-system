@@ -167,7 +167,7 @@ const SCREEN_ACCESS = {
     display:  ['admin', 'dispatcher', 'warehouse', 'sapanalyst', 'guard'], // display.html — Live TV Queue (public)
     reports:  ['admin', 'sapanalyst', 'warehouse'],                         // reports.html — Reports & Logs (Admin, SAP, WH only)
     'sap-tv': ['admin', 'sapanalyst', 'dispatcher', 'warehouse', 'guard'],  // sap-tv.html — Live TV SAP Documentation
-    'sap-leaderboard': ['admin', 'sapanalyst']                              // sap-leaderboard.html — Strictly Admin & SAP Analyst only
+    'sap-leaderboard': ['sapanalyst']                                       // sap-leaderboard.html — Strictly sapanalyst user ID only
 };
 
 // Saan dadalhin ang user pagkatapos mag-login
@@ -1327,8 +1327,9 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
 
 app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
     try {
-        if (!['admin', 'sapanalyst'].includes(req.user.role)) {
-            return res.status(403).json({ success: false, error: 'Access Denied: Admin & SAP Analyst only.' });
+        const isSapUser = req.user.role === 'sapanalyst' || String(req.user.username || '').toLowerCase() === 'sapanalyst';
+        if (!isSapUser) {
+            return res.status(403).json({ success: false, error: 'Access Denied: SAP Analyst (sapanalyst) user ID only.' });
         }
         const period = req.query.period === 'weekly' ? 'weekly' : 'daily';
         const now = Date.now();
@@ -1398,11 +1399,12 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
     }
 });
 
-// API: Spend / Deduct Ultimate Points When Analyst Unleashes Ultimate (Admin & SAP Analyst)
+// API: Spend / Deduct Ultimate Points When Analyst Unleashes Ultimate (SAP Analyst Only)
 app.post('/api/sap-leaderboard/spend-points', requireAuth, async (req, res) => {
     try {
-        if (!['admin', 'sapanalyst'].includes(req.user.role)) {
-            return res.status(403).json({ success: false, error: 'Access Denied: Admin & SAP Analyst only.' });
+        const isSapUser = req.user.role === 'sapanalyst' || String(req.user.username || '').toLowerCase() === 'sapanalyst';
+        if (!isSapUser) {
+            return res.status(403).json({ success: false, error: 'Access Denied: SAP Analyst (sapanalyst) user ID only.' });
         }
         const { analyst, cost } = req.body || {};
         if (!analyst) return res.status(400).json({ success: false, error: 'Analyst name is required.' });
@@ -1449,11 +1451,12 @@ app.post('/api/sap-leaderboard/reset-points', requireAuth, async (req, res) => {
     }
 });
 
-// API: Award End-of-Shift Top 1-5 Points Manually or on Shift Close (Admin Only)
+// API: Award End-of-Shift Top 1-5 Points Manually or on Shift Close (SAP Analyst Only)
 app.post('/api/sap-leaderboard/end-shift', requireAuth, async (req, res) => {
     try {
-        if (req.user.role !== 'admin') {
-            return res.status(403).json({ success: false, error: 'Access Denied: Only Administrator can finalize Shift End Points.' });
+        const isSapUser = req.user.role === 'sapanalyst' || String(req.user.username || '').toLowerCase() === 'sapanalyst';
+        if (!isSapUser) {
+            return res.status(403).json({ success: false, error: 'Access Denied: Only SAP Analyst (sapanalyst) can finalize Shift End Power.' });
         }
         const result = await awardShiftEndLeaderboardPoints('Admin Finalized End of Shift');
         res.json({ success: true, result });

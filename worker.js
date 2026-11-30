@@ -31,6 +31,21 @@ export default {
 
     // Default: Serve frontend static files (HTML, CSS, JS, sound files, images) directly from Cloudflare Edge
     if (env.ASSETS) {
+      const cleanRoutes = {
+        '/login': '/login.html',
+        '/register': '/index.html',
+        '/dispatch': '/dispatch.html',
+        '/display': '/display.html',
+        '/driver': '/display.html',
+        '/reports': '/reports.html',
+        '/sap-tv': '/sap-tv.html',
+        '/sap-leaderboard': '/sap-leaderboard.html'
+      };
+      if (cleanRoutes[url.pathname]) {
+        const assetUrl = new URL(request.url);
+        assetUrl.pathname = cleanRoutes[url.pathname];
+        return env.ASSETS.fetch(new Request(assetUrl.toString(), request));
+      }
       return env.ASSETS.fetch(request);
     }
 

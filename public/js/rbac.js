@@ -86,22 +86,43 @@
             if (!data || !data.screens) return;
 
             // Role not allowed on this page -> redirect to home
-            if (!data.screens.includes(screen)) {
+            const userRole = String((data.user && data.user.role) || '').toLowerCase().trim();
+            const userName = String((data.user && data.user.username) || '').toLowerCase().trim();
+            const isSapOnly = userRole === 'sapanalyst' || userRole === 'sap_analyst' || userName === 'sapanalyst';
+
+            if (screen === 'sap-leaderboard' && !isSapOnly) {
+                alert('Access Restricted: Only the SAP Analyst (sapanalyst) account is authorized to access the SAP Speed Leaderboard.');
+                location.replace(data.home || '/dispatch');
+                return;
+            }
+            if (screen !== 'sap-leaderboard' && !data.screens.includes(screen)) {
                 alert('Your role does not have access to this page.');
                 location.replace(data.home || '/login');
                 return;
             }
 
             window.currentUser = data.user;
-            const userRole = String((data.user && data.user.role) || '').toLowerCase().trim();
-            const userName = String((data.user && data.user.username) || '').toLowerCase().trim();
-            const isAdminOrSap = userRole === 'admin' || userRole === 'sapanalyst' || userRole === 'sap_analyst' || userName === 'admin' || userName.includes('sap');
 
+            // Inject SAP Speed Leaderboard nav link dynamically if logged in as sapanalyst
+            // (guarantees visibility even if browser cached an older HTML file)
             whenDomReady(function () {
+                if (isSapOnly) {
+                    const nav = document.querySelector('nav.navbar');
+                    if (nav && !nav.querySelector('[href="/sap-leaderboard"]')) {
+                        const a = document.createElement('a');
+                        a.href = '/sap-leaderboard';
+                        a.className = 'nav-link' + (screen === 'sap-leaderboard' ? ' active' : '');
+                        a.dataset.screen = 'sap-leaderboard';
+                        a.dataset.roles = 'sapanalyst';
+                        a.innerHTML = '🏆 SAP Speed Leaderboard';
+                        nav.appendChild(a);
+                    }
+                }
+
                 // Alisin ang mga elementong may data-roles na hindi kasama ang role ng user.
                 document.querySelectorAll('[data-roles]').forEach(function (el) {
                     const roles = el.dataset.roles.split(',').map(function (r) { return r.trim().toLowerCase(); });
-                    const allowed = roles.includes(userRole) || (isAdminOrSap && (roles.includes('admin') || roles.includes('sapanalyst')));
+                    const allowed = roles.includes(userRole) || (isSapOnly && roles.includes('sapanalyst'));
                     if (!allowed) el.remove();
                 });
 
@@ -109,8 +130,11 @@
                 // Nav links ay may data-screen attribute
                 document.querySelectorAll('[data-screen]').forEach(function (el) {
                     const sc = el.dataset.screen;
-                    const allowedScreen = data.screens.includes(sc) || (sc === 'sap-leaderboard' && isAdminOrSap);
-                    if (!allowedScreen) el.style.display = 'none';
+                    if (sc === 'sap-leaderboard') {
+                        if (!isSapOnly) el.style.display = 'none';
+                        return;
+                    }
+                    if (!data.screens.includes(sc)) el.style.display = 'none';
                 });
 
                 document.documentElement.style.visibility = '';
