@@ -462,6 +462,70 @@
         .mk-tier.ko-hit.imp-slash .mk-standing-fighter { filter: brightness(1.6) grayscale(0.4) drop-shadow(0 0 12px #e2e8f0); }
         .mk-tier.ko-hit.imp-hit .mk-standing-fighter { filter: brightness(1.4) sepia(1) hue-rotate(70deg) saturate(4) drop-shadow(0 0 12px #22c55e); }
         .mk-ult-tip { text-align: center; color: #fca5a5; font-size: 12px; margin-top: 12px; letter-spacing: 0.5px; }
+
+        .mk-ulti-gauge-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 4px;
+        }
+        .mk-ulti-bar-bg {
+            width: 110px;
+            height: 7px;
+            background: #1e293b;
+            border: 1px solid #475569;
+            border-radius: 999px;
+            overflow: hidden;
+            position: relative;
+        }
+        .mk-ulti-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #f59e0b, #ef4444);
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+        .mk-ulti-bar-fill.ready {
+            background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
+            box-shadow: 0 0 10px #f59e0b;
+        }
+        .mk-unleash-btn {
+            font-size: 10px;
+            font-weight: 900;
+            padding: 2px 8px;
+            border-radius: 5px;
+            border: 1px solid #fbbf24;
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+            color: #fef08a;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.65);
+            animation: pulseUltiReady 1.2s infinite ease-in-out;
+        }
+        .mk-unleash-btn:hover {
+            filter: brightness(1.2);
+            transform: scale(1.04);
+        }
+        .mk-unleash-locked {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #94a3b8;
+            letter-spacing: 0.3px;
+        }
+        @keyframes pulseUltiReady {
+            0%, 100% { box-shadow: 0 0 6px rgba(245, 158, 11, 0.4); }
+            50% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.95); }
+        }
+        .pill-shift {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fde047;
+            border: 1px solid rgba(251, 191, 36, 0.5);
+        }
+        .pill-total-pts {
+            background: rgba(16, 185, 129, 0.2);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.5);
+        }
     </style>
 </head>
 <body>
@@ -512,6 +576,9 @@
                 <button type="button" class="lb-action-btn" style="background:#dc2626; color:#fff;" id="btnAscendMK" onclick="window.ascendMKTower && window.ascendMKTower()">
                     🔥 TEST ULTIMATE RANK-UP
                 </button>
+                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="admin" title="Award End-of-Shift Top 1-5 Points (+10, +7, +5, +4, +3)">
+                    🏆 END SHIFT BONUS (TOP 1-5)
+                </button>
                 <button type="button" class="lb-action-btn" style="background:#7c3aed; color:#fff;" id="btnRandomUlt" onclick="window.randomUltimateMK && window.randomUltimateMK()">
                     🎲 RANDOM ULTIMATE
                 </button>
@@ -524,19 +591,19 @@
             </div>
         </div>
 
-        <!-- Fair Scoring Rules Banner -->
+        <!-- Fair Scoring & Ultimate Pointing System Banner -->
         <div class="lb-rules-banner">
-            <div class="lb-rule-card" style="border-left-color:#38bdf8;">
-                <strong>⚡ 1. Truck Volume Plus Points (-0.3m / truck)</strong>
-                Mas maraming na-process na trucks = mas malaking time bonus credit (e.g. 15 trucks = <strong>-4.5m bonus</strong> + <strong>+150 Vol Pts</strong>).
-            </div>
-            <div class="lb-rule-card" style="border-left-color:#a855f7;">
-                <strong>📝 2. Valid Note / Remarks Consideration (Max 15.0m Cap)</strong>
-                Kapag tumagal(&gt;15m) pero may nilagay na <strong>Note / Remarks</strong> na rason, kino-consider ito at kina-cap sa <strong>15.0m SLA</strong> para hindi mabaon sa baba!
+            <div class="lb-rule-card" style="border-left-color:#10b981;">
+                <strong>🔥 1. Truck Processed = +1 Ulti Point (10 Pts = Unleash Ulti!)</strong>
+                Bawat truck na ma-process ay may <strong>+1 Point</strong> (at <strong>-0.3m</strong> speed bonus). Kapag umabot sa <strong>10 Points (100% Ulti Bar)</strong>, puwede nang mag-<strong>⚡ UNLEASH ULTI!</strong> para i-K.O. ang nasa itaas!
             </div>
             <div class="lb-rule-card" style="border-left-color:#f59e0b;">
-                <strong>👑 3. Strictly #1 Top Rank = Grand Champion</strong>
-                Tanging ang kasalukuyang <strong>Rank #1</strong> lamang ang may hawak ng korona at <strong>GRAND CHAMPION</strong> title. Kapag na-K.O. ang #1, lilipat ang korona sa bagong #1.
+                <strong>🏆 2. End of Shift (Truck Queue Reset) Pointing System</strong>
+                Sa dulo ng shift / reset ng Truck Queue: <strong>Top 1 = +10 pts</strong> &bull; <strong>Top 2 = +7 pts</strong> &bull; <strong>Top 3 = +5 pts</strong> &bull; <strong>Top 4 = +4 pts</strong> &bull; <strong>Top 5 = +3 pts</strong>!
+            </div>
+            <div class="lb-rule-card" style="border-left-color:#a855f7;">
+                <strong>📝 3. Delay Note Consideration &amp; Strictly #1 Champion</strong>
+                May valid <strong>Note / Remarks</strong> kapag tumagal (&gt;15m) = capped sa <strong>15.0m SLA</strong>. At tanging ang <strong>Top #1</strong> lang ang may hawak ng <strong>👑 GRAND CHAMPION</strong>!
             </div>
         </div>
 
@@ -588,11 +655,16 @@
         johnnycage: { move: 'STAR POWER DASH',    color: '#4ade80', kind: 'dash',      impact: 'hit' }
     };
 
-    const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed (+10 Vol Pts)
-    const NOTE_CONSIDERATION_CAP = 15.0; // Trucks >15m with valid remarks are capped at 15.0m SLA
+    const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed
+    const POINTS_PER_TRUCK = 1;         // +1 Point per truck processed
+    const ULTI_COST_POINTS = 10;        // 10 Points = 100% Ulti Gauge to Unleash Ultimate
+    const SHIFT_TOP5_REWARDS = [10, 7, 5, 4, 3]; // Top 1=+10, Top 2=+7, Top 3=+5, Top 4=+4, Top 5=+3
+    const NOTE_CONSIDERATION_CAP = 15.0;
 
     let currentPeriod = 'daily';
     let previousOrder = [];
+    let serverShiftPoints = {};         // Persistent shift points from server settings
+    let spentUltiPoints = {};           // Points spent on unleashing ultimates in current session
     let sfxMuted = false;
     let audioCtx = null;
     let busy = false;
@@ -892,7 +964,6 @@
                     if (diff >= 0.1 && diff <= 360) {
                         const hasValidNote = t.remarks && String(t.remarks).trim().length >= 3;
                         let effectiveDiff = diff;
-                        // Rule 2: If processing took > 15.0m AND has a valid reason/remarks, grant consideration (cap at 15.0m SLA)
                         if (hasValidNote && diff > NOTE_CONSIDERATION_CAP) {
                             effectiveDiff = NOTE_CONSIDERATION_CAP;
                             stats[name].notedCount++;
@@ -910,20 +981,30 @@
         });
 
         const list = Object.values(stats).map(item => {
+            const shiftPts = Number(serverShiftPoints[item.name] || 0);
+            const spentPts = Number(spentUltiPoints[item.name] || 0);
+
             if (totalCompletedDocs === 0) {
-                // Baseline seed with Volume Bonus & Note Consideration applied
                 const rawAvg = item.char.defaultRawAvg;
                 const trucksCount = item.char.defaultTrucks;
                 const noteSaved = item.char.defaultNoteSaved || 0;
                 const volBonus = Number((trucksCount * VOLUME_BONUS_PER_TRUCK).toFixed(1));
                 const netScore = Number(Math.max(1.0, rawAvg - noteSaved - volBonus).toFixed(1));
+                const truckPts = trucksCount * POINTS_PER_TRUCK; // +1 pt per truck
+                const totalPts = truckPts + shiftPts;
+                const availPts = Math.max(0, totalPts - spentPts);
                 return {
                     name: item.name,
                     char: item.char,
                     rawAvg,
                     netScore,
                     volBonus,
-                    volPoints: trucksCount * 10,
+                    truckPts,
+                    shiftPts,
+                    totalPts,
+                    availPts,
+                    ultiPct: Math.min(100, Math.round((availPts / ULTI_COST_POINTS) * 100)),
+                    ultiReady: availPts >= ULTI_COST_POINTS,
                     noteSaved: Number(noteSaved.toFixed(1)),
                     notedCount: item.char.defaultNotes || 0,
                     trucksClosed: trucksCount,
@@ -932,13 +1013,21 @@
             }
 
             if (item.consideredDurations.length === 0) {
+                const truckPts = 0;
+                const totalPts = truckPts + shiftPts;
+                const availPts = Math.max(0, totalPts - spentPts);
                 return {
                     name: item.name,
                     char: item.char,
                     rawAvg: null,
                     netScore: null,
                     volBonus: 0,
-                    volPoints: 0,
+                    truckPts,
+                    shiftPts,
+                    totalPts,
+                    availPts,
+                    ultiPct: Math.min(100, Math.round((availPts / ULTI_COST_POINTS) * 100)),
+                    ultiReady: availPts >= ULTI_COST_POINTS,
                     noteSaved: 0,
                     notedCount: 0,
                     trucksClosed: 0,
@@ -951,6 +1040,9 @@
             const noteSaved = Number(Math.max(0, rawAvg - consideredAvg).toFixed(1));
             const volBonus = Number((item.trucksClosed * VOLUME_BONUS_PER_TRUCK).toFixed(1));
             const netScore = Number(Math.max(1.0, consideredAvg - volBonus).toFixed(1));
+            const truckPts = item.trucksClosed * POINTS_PER_TRUCK; // +1 pt per truck
+            const totalPts = truckPts + shiftPts;
+            const availPts = Math.max(0, totalPts - spentPts);
 
             return {
                 name: item.name,
@@ -958,7 +1050,12 @@
                 rawAvg,
                 netScore,
                 volBonus,
-                volPoints: item.trucksClosed * 10,
+                truckPts,
+                shiftPts,
+                totalPts,
+                availPts,
+                ultiPct: Math.min(100, Math.round((availPts / ULTI_COST_POINTS) * 100)),
+                ultiReady: availPts >= ULTI_COST_POINTS,
                 noteSaved,
                 notedCount: item.notedCount,
                 trucksClosed: item.trucksClosed,
@@ -966,15 +1063,14 @@
             };
         });
 
-        // Sort strictly by lowest Net Score (fastest net effective speed after Volume Bonus & Remarks Consideration)
         list.sort((a, b) => {
             if (a.hasLiveDocs && !b.hasLiveDocs) return -1;
             if (!a.hasLiveDocs && b.hasLiveDocs) return 1;
             if (a.hasLiveDocs && b.hasLiveDocs) {
                 if (a.netScore !== b.netScore) return a.netScore - b.netScore;
-                return b.trucksClosed - a.trucksClosed;
+                return b.totalPts - a.totalPts;
             }
-            return a.char.defaultRawAvg - b.char.defaultRawAvg;
+            return b.totalPts - a.totalPts || (a.char.defaultRawAvg - b.char.defaultRawAvg);
         });
 
         return { list, totalCompletedDocs };
@@ -992,15 +1088,13 @@
         });
     }
 
-    // Re-number all tiers strictly by their current DOM position so ONLY Rank #1 is GRAND CHAMPION
     function syncRanksAndChampionInDom() {
         const tower = document.getElementById('mkTower');
         if (!tower) return;
-        // In column-reverse flex, last DOM element (.mk-tier) is at the very top (#1), first DOM element is #8
         const tiers = [...tower.querySelectorAll('.mk-tier')];
         const total = tiers.length;
         tiers.forEach((tier, domIdx) => {
-            const rankNum = total - domIdx; // domIdx === total-1 -> rank 1
+            const rankNum = total - domIdx;
             const isChamp = rankNum === 1;
             tier.classList.toggle('champion', isChamp);
 
@@ -1036,24 +1130,30 @@
             const netText = item.netScore !== null ? `${item.netScore.toFixed(1)}m NET` : '--';
             const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
 
+            const shiftRewardPreview = rankNum <= 5 ? `End-Shift Top ${rankNum}: +${SHIFT_TOP5_REWARDS[rankNum - 1]} pts` : '';
+
             const statusBadge = isChamp
-                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 CHAMPION</div>`
-                : (item.netScore !== null && item.netScore <= 15
-                    ? `<div class="indicator-arrow indicator-up">▲ SLA MET</div>`
-                    : (item.netScore !== null && item.netScore <= 22
-                        ? `<div class="indicator-arrow indicator-neutral">● STANDARD</div>`
-                        : `<div class="indicator-arrow indicator-down">▼ NEEDS SPEED</div>`));
+                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 (+10 SHIFT PTS)</div>`
+                : (rankNum <= 5
+                    ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${SHIFT_TOP5_REWARDS[rankNum - 1]} PTS)</div>`
+                    : `<div class="indicator-arrow indicator-down">▼ RANK #${rankNum}</div>`);
 
             const notePill = item.noteSaved > 0
-                ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15m SLA">📝 Note Credited: -${item.noteSaved.toFixed(1)}m</span>`
-                : (item.notedCount > 0 ? `<span class="mk-bonus-pill pill-note">📝 ${item.notedCount} Note(s)</span>` : '');
+                ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15m SLA">📝 Note: -${item.noteSaved.toFixed(1)}m</span>`
+                : '';
 
-            const rawLine = item.rawAvg !== null
-                ? `Raw: ${item.rawAvg.toFixed(1)}m &rarr; Vol -${item.volBonus.toFixed(1)}m${item.noteSaved > 0 ? ' &bull; Note -' + item.noteSaved.toFixed(1) + 'm' : ''}`
-                : 'No completed docs yet';
+            const shiftPill = item.shiftPts > 0
+                ? `<span class="mk-bonus-pill pill-shift" title="Accumulated End-of-Shift Top 1-5 Points">🏆 Shift Bonus: +${item.shiftPts} pts</span>`
+                : '';
+
+            const unleashAction = (item.ultiReady && !isChamp)
+                ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')">⚡ UNLEASH ULTI (${item.availPts} PTS)</button>`
+                : (isChamp && item.ultiReady
+                    ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 MAX ULTI (${item.availPts} PTS)</span>`
+                    : `<span class="mk-unleash-locked">🔋 Ulti: ${item.availPts}/${ULTI_COST_POINTS} pts</span>`);
 
             return `
-            <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}">
+            <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}" data-avail-pts="${item.availPts}">
                 <div class="mk-standing-fighter fighter-${item.char.key}">
                     <img src="${item.char.img}" alt="${item.name}">
                 </div>
@@ -1063,17 +1163,24 @@
                         <div class="mk-name" style="${isChamp ? 'color:#fef08a; font-size:16.5px;' : ''}">
                             <span>${item.name}</span>
                             ${isChamp ? '<span class="mk-champ-pill">👑 GRAND CHAMPION</span>' : ''}
+                            <span class="mk-bonus-pill pill-total-pts">⭐ ${item.totalPts} Total Pts</span>
                         </div>
                         <div class="mk-sub-meta">
-                            <span><strong>${item.trucksClosed}</strong> trucks</span>
-                            <span class="mk-bonus-pill pill-vol" title="+10 Volume Plus Points (-0.3m credit) per truck processed">⚡ +${item.volPoints} Vol Pts (-${item.volBonus.toFixed(1)}m)</span>
+                            <span><strong>${item.trucksClosed}</strong> trucks (<strong>+${item.truckPts} pts</strong>)</span>
+                            ${shiftPill}
                             ${notePill}
+                        </div>
+                        <div class="mk-ulti-gauge-wrap">
+                            <div class="mk-ulti-bar-bg" title="Ulti Gauge: ${item.availPts} / ${ULTI_COST_POINTS} pts needed to Unleash Ultimate">
+                                <div class="mk-ulti-bar-fill ${item.ultiReady ? 'ready' : ''}" style="width:${item.ultiPct}%;"></div>
+                            </div>
+                            ${unleashAction}
                         </div>
                     </div>
                 </div>
                 <div class="mk-metrics-col">
                     <div class="mk-speed" style="color:${speedColor};">${netText}</div>
-                    <div class="mk-raw-speed">${rawLine}</div>
+                    <div class="mk-raw-speed">Raw: ${item.rawAvg !== null ? item.rawAvg.toFixed(1) + 'm' : '--'} &bull; Vol -${item.volBonus.toFixed(1)}m</div>
                 </div>
                 ${statusBadge}
             </div>`;
@@ -1276,6 +1383,38 @@
         busy = false;
     }
 
+    window.unleashByAnalyst = async function (analystName) {
+        const cleanId = 'mk-' + String(analystName).replace(/\s+/g, '');
+        const tier = document.getElementById(cleanId);
+        if (!tier) return;
+        spentUltiPoints[analystName] = (Number(spentUltiPoints[analystName]) || 0) + ULTI_COST_POINTS;
+        await ultimateRankUp(tier);
+    };
+
+    window.awardEndShiftPoints = async function () {
+        if (busy) return;
+        try {
+            const token = (typeof getAuthToken === 'function')
+                ? getAuthToken()
+                : (localStorage.getItem('mhc_auth_token') || sessionStorage.getItem('mhc_auth_token'));
+            const res = await fetch('/api/sap-leaderboard/end-shift', {
+                method: 'POST',
+                headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+            });
+            const data = await res.json();
+            if (!data.success) {
+                alert(data.error || 'Could not award shift points.');
+                return;
+            }
+            const aw = (data.result && data.result.record && data.result.record.awarded) || [];
+            const summary = aw.map(a => `Top #${a.rank} ${a.name}: +${a.pointsAdded} pts (Total Shift Bonus: ${a.totalShiftPoints} pts)`).join('\n');
+            alert('🏆 END OF SHIFT POINTS AWARDED!\n\n' + summary);
+            await fetchLiveLeaderboard(true);
+        } catch (err) {
+            alert('Error awarding shift points: ' + err.message);
+        }
+    };
+
     window.ascendMKTower = function () {
         const aron = document.getElementById('mk-AronDetiquiz');
         if (aron && aron.nextElementSibling && aron.nextElementSibling.classList.contains('mk-tier')) {
@@ -1325,6 +1464,7 @@
             });
             const data = await res.json();
             const trucks = (data && data.trucks) ? data.trucks : [];
+            if (data && data.shiftPoints) serverShiftPoints = data.shiftPoints;
             const { list, totalCompletedDocs } = computeRankingsFromTrucks(trucks);
 
             const sumEl = document.getElementById('lbSummaryStats');
@@ -1371,6 +1511,8 @@
             }
         });
         socket.on('sap_docs_transferred_to_warehouse', () => fetchLiveLeaderboard(false));
+        socket.on('sap_shift_points_awarded', () => fetchLiveLeaderboard(false));
+        socket.on('queue_sequence_reset', () => fetchLiveLeaderboard(false));
     } catch (e) {}
 
     fetchLiveLeaderboard(true);

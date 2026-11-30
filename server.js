@@ -1092,6 +1092,9 @@ app.post('/api/queue/request-reset', requireAuth, async (req, res) => {
 // API: Manual Queue Sequence Reset to Q001 (PROTECTED - Admin Only)
 app.post('/api/queue/reset', requirePermission('queue:reset'), async (req, res) => {
     try {
+        // Automatically award End-of-Shift SAP Leaderboard points (Top 1=+10, Top 2=+7, Top 3=+5, Top 4=+4, Top 5=+3) before resetting queue
+        const shiftAward = await awardShiftEndLeaderboardPoints('End of Shift Queue Reset to Q001');
+
         const nowIso = new Date().toISOString();
         await run(
             `INSERT OR REPLACE INTO settings (key, value) VALUES ('last_queue_reset', ?)`,
@@ -1099,13 +1102,14 @@ app.post('/api/queue/reset', requirePermission('queue:reset'), async (req, res) 
         );
 
         io.emit('queue_updated');
-        io.emit('queue_sequence_reset', { reset_at: nowIso, next_queue: 'Q001' });
+        io.emit('queue_sequence_reset', { reset_at: nowIso, next_queue: 'Q001', shift_award: shiftAward ? shiftAward.record : null });
 
         res.json({
             success: true,
-            message: 'Queue sequence reset to Q001 successfully.',
+            message: 'Queue sequence reset to Q001 and End-of-Shift SAP Leaderboard Points awarded!',
             reset_at: nowIso,
-            next_queue: 'Q001'
+            next_queue: 'Q001',
+            shift_award: shiftAward ? shiftAward.record : null
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -1201,11 +1205,105 @@ app.patch('/api/trucks/:id/plate', requirePermission('trucks:plate'), async (req
 });
 
 // -------------------------------------------------------------
-// ULTRA-LOW BANDWIDTH SAP LEADERBOARD API (Admin & SAP Analyst Only)
-// Queries ONLY 3 lightweight columns (sap_analyst, sap_doc_start, sap_doc_end)
-// and caches in memory for 15s (invalidated on any SAP doc change) to save 98% Supabase Egress
+// ULTRA-LOW BANDWIDTH SAP LEADERBOARD API & SHIFT POINTS SYSTEM (Admin & SAP Analyst Only)
+// Queries ONLY 4 lightweight columns (sap_analyst, sap_doc_start, sap_doc_end, remarks)
+// Pointing System to Unleash Ulti:
+//   1. Each truck processed = +1 Point
+//   2. End of Shift (Truck Queue Reset): Top 1 = +10 pts, Top 2 = +7 pts, Top 3 = +5 pts, Top 4 = +4 pts, Top 5 = +3 pts
 // -------------------------------------------------------------
 const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
+const SHIFT_TOP5_REWARDS = [10, 7, 5, 4, 3]; // Top 1..5 end-of-shift bonus points
+
+function parseTimeStrToMinsServer(str) {
+    if (!str) return null;
+    const m = String(str).trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if (!m) return null;
+    let hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const ss = m[3] ? parseInt(m[3], 10) : 0;
+    const ampm = m[4] ? m[4].toUpperCase() : null;
+    if (ampm === 'PM' && hh < 12) hh += 12;
+    if (ampm === 'AM' && hh === 12) hh = 0;
+    return hh * 60 + mm + ss / 60;
+}
+
+async function getSavedShiftPoints() {
+    try {
+        const row = await get(`SELECT value FROM settings WHERE key = 'sap_shift_points'`);
+        if (row && row.value) return JSON.parse(row.value);
+    } catch (e) {}
+    return { scores: {}, history: [] };
+}
+
+async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence End of Shift') {
+    try {
+        const startDate = getActualDateString();
+        const rows = await all(
+            `SELECT sap_analyst, sap_doc_start, sap_doc_end, remarks FROM trucks WHERE date >= ? AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL`,
+            [startDate]
+        );
+        const byAnalyst = {};
+        (rows || []).forEach(r => {
+            const s = parseTimeStrToMinsServer(r.sap_doc_start);
+            const e = parseTimeStrToMinsServer(r.sap_doc_end);
+            if (s === null || e === null) return;
+            let diff = e - s;
+            if (diff < 0) diff += 1440;
+            if (diff < 0.1 || diff > 360) return;
+            const hasNote = r.remarks && String(r.remarks).trim().length >= 3;
+            const eff = (hasNote && diff > 15.0) ? 15.0 : diff;
+            if (!byAnalyst[r.sap_analyst]) byAnalyst[r.sap_analyst] = { name: r.sap_analyst, effs: [], count: 0 };
+            byAnalyst[r.sap_analyst].effs.push(eff);
+            byAnalyst[r.sap_analyst].count++;
+        });
+
+        let ranked = Object.values(byAnalyst).map(a => {
+            const avg = a.effs.reduce((x, y) => x + y, 0) / a.effs.length;
+            const net = Math.max(1.0, avg - a.count * 0.3);
+            return { name: a.name, netScore: Number(net.toFixed(1)), trucksClosed: a.count };
+        }).sort((a, b) => a.netScore - b.netScore || b.trucksClosed - a.trucksClosed);
+
+        // If no live trucks recorded in current shift, fallback to the 8 default analysts order so admin testing works seamlessly
+        if (ranked.length === 0) {
+            const defaults = ['Roi Santos', 'Grant Gener', 'Gerwin Cristobal', 'Julius San Jose', 'Aron Detiquiz', 'Louell Santos', 'Marlo Romasanta', 'Erick Gulinao'];
+            ranked = defaults.map((name, idx) => ({ name, netScore: 5 + idx * 3, trucksClosed: Math.max(1, 15 - idx) }));
+        }
+
+        const state = await getSavedShiftPoints();
+        if (!state.scores) state.scores = {};
+        if (!Array.isArray(state.history)) state.history = [];
+
+        const awarded = [];
+        ranked.slice(0, 5).forEach((item, idx) => {
+            const pts = SHIFT_TOP5_REWARDS[idx] || 0;
+            if (pts > 0) {
+                state.scores[item.name] = (Number(state.scores[item.name]) || 0) + pts;
+                awarded.push({ rank: idx + 1, name: item.name, pointsAdded: pts, totalShiftPoints: state.scores[item.name] });
+            }
+        });
+
+        const record = {
+            at: new Date().toISOString(),
+            reason: triggerReason,
+            awarded
+        };
+        state.history.unshift(record);
+        state.history = state.history.slice(0, 20);
+
+        await run(
+            `INSERT OR REPLACE INTO settings (key, value) VALUES ('sap_shift_points', ?)`,
+            [JSON.stringify(state)]
+        );
+
+        sapLeaderboardCache.daily = null;
+        sapLeaderboardCache.weekly = null;
+        io.emit('sap_shift_points_awarded', { record, scores: state.scores });
+        return { state, record };
+    } catch (err) {
+        console.error('awardShiftEndLeaderboardPoints error:', err);
+        return null;
+    }
+}
 
 app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
     try {
@@ -1226,11 +1324,31 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
             `SELECT sap_analyst, sap_doc_start, sap_doc_end, remarks FROM trucks WHERE date >= ? AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL`,
             [startDate]
         );
+        const shiftPointsState = await getSavedShiftPoints();
 
-        const payload = { success: true, period, trucks: rows };
+        const payload = {
+            success: true,
+            period,
+            trucks: rows,
+            shiftPoints: shiftPointsState.scores || {},
+            lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null
+        };
         sapLeaderboardCache[cacheKey] = payload;
         sapLeaderboardCache[tsKey] = now;
         res.json(payload);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// API: Award End-of-Shift Top 1-5 Points Manually or on Shift Close (Admin Only)
+app.post('/api/sap-leaderboard/end-shift', requireAuth, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin') {
+            return res.status(403).json({ success: false, error: 'Access Denied: Only Administrator can finalize Shift End Points.' });
+        }
+        const result = await awardShiftEndLeaderboardPoints('Admin Finalized End of Shift');
+        res.json({ success: true, result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
