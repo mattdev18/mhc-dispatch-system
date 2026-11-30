@@ -1112,11 +1112,11 @@
                 ? `<span class="mk-bonus-pill pill-shift" title="Accumulated End-of-Shift Top 1-5 Points">🏆 Shift Bonus: +${item.shiftPts} pts</span>`
                 : '';
 
-            const unleashAction = (item.ultiReady && !isChamp)
+            const unleashAction = (item.availPts > 0 && !isChamp)
                 ? `<button type="button" class="mk-unleash-btn" onclick="window.unleashByAnalyst('${item.name}')">⚡ UNLEASH ULTI (${item.availPts} PTS)</button>`
-                : (isChamp && item.ultiReady
-                    ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 MAX ULTI (${item.availPts} PTS)</span>`
-                    : `<span class="mk-unleash-locked">🔋 Ulti: ${item.availPts}/${ULTI_COST_POINTS} pts</span>`);
+                : (isChamp && item.availPts > 0
+                    ? `<span class="mk-unleash-locked" style="color:#fde047;">👑 ULTI READY (${item.availPts} PTS)</span>`
+                    : `<span class="mk-unleash-locked" style="color:#ef4444;">🔒 0 PTS — NO ULTI</span>`);
 
             return `
             <div class="mk-tier ${isChamp ? 'champion' : ''}" id="${cleanId}" data-analyst="${item.name}" data-avail-pts="${item.availPts}">
@@ -1288,15 +1288,86 @@
         ind.textContent = text;
     }
 
-    async function ultimateRankUp(attacker) {
+    // Play error buzz when trying to unleash Ultimate without points
+    function playDeniedSfx() {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [140, 105].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now + i * 0.12);
+            g.gain.setValueAtTime(0.18, now + i * 0.12);
+            g.gain.exponentialRampToValueAtTime(0.005, now + i * 0.12 + 0.11);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now + i * 0.12); osc.stop(now + i * 0.12 + 0.11);
+        });
+    }
+
+    function updateTierPointsDisplay(tier, newAvailPts) {
+        if (!tier) return;
+        tier.dataset.availPts = String(newAvailPts);
+        const isChamp = tier.classList.contains('champion');
+        const fill = tier.querySelector('.mk-ulti-bar-fill');
+        const pct = Math.min(100, Math.round((newAvailPts / ULTI_COST_POINTS) * 100));
+        if (fill) {
+            fill.style.width = pct + '%';
+            fill.classList.toggle('ready', newAvailPts > 0);
+        }
+        const wrap = tier.querySelector('.mk-ulti-gauge-wrap');
+        if (wrap) {
+            const analystName = tier.dataset.analyst || '';
+            const oldAction = wrap.querySelector('.mk-unleash-btn, .mk-unleash-locked');
+            if (oldAction) oldAction.remove();
+            const span = document.createElement('span');
+            if (newAvailPts > 0 && !isChamp) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'mk-unleash-btn';
+                btn.textContent = `⚡ UNLEASH ULTI (${newAvailPts} PTS)`;
+                btn.onclick = () => window.unleashByAnalyst(analystName);
+                wrap.appendChild(btn);
+            } else if (newAvailPts > 0 && isChamp) {
+                span.className = 'mk-unleash-locked';
+                span.style.color = '#fde047';
+                span.textContent = `👑 ULTI READY (${newAvailPts} PTS)`;
+                wrap.appendChild(span);
+            } else {
+                span.className = 'mk-unleash-locked';
+                span.style.color = '#ef4444';
+                span.textContent = `🔒 0 PTS — NO ULTI`;
+                wrap.appendChild(span);
+            }
+        }
+    }
+
+    async function ultimateRankUp(attacker, isAutoLiveOvertake = false) {
         if (busy || !attacker) return;
         const target = attacker.nextElementSibling;
         if (!target || !target.classList.contains('mk-tier')) return;
+
+        const nameEl = attacker.querySelector('.mk-name span') || attacker.querySelector('.mk-name');
+        const name = nameEl ? nameEl.textContent.trim() : (attacker.dataset.analyst || 'Analyst');
+        const availPts = Number(attacker.dataset.availPts || 0);
+
+        // Rule: Strictly block Ultimate if analyst has 0 points (unless automatic live database rank overtake)
+        if (!isAutoLiveOvertake && availPts <= 0) {
+            playDeniedSfx();
+            alert(`🔒 Cannot Unleash Ultimate!\n\n${name} currently has 0 Points.\nProcess trucks (+1 pt per truck) or earn End-of-Shift Top 1–5 Points first to unlock Ultimate!`);
+            return;
+        }
+
+        // Deduct points when manually unleashing Ultimate
+        if (!isAutoLiveOvertake) {
+            const deduct = availPts >= ULTI_COST_POINTS ? ULTI_COST_POINTS : 1;
+            spentUltiPoints[name] = (Number(spentUltiPoints[name]) || 0) + deduct;
+            updateTierPointsDisplay(attacker, Math.max(0, availPts - deduct));
+        }
+
         busy = true;
         const key = fighterKey(attacker);
         const u = ULT[key] || ULT.liukang;
-        const nameEl = attacker.querySelector('.mk-name span') || attacker.querySelector('.mk-name');
-        const name = nameEl ? nameEl.textContent.trim() : '';
         const btn = document.getElementById('btnAscendMK');
         const fa = attacker.querySelector('.mk-standing-fighter'), ft = target.querySelector('.mk-standing-fighter');
         const a = center(fa), b = center(ft);
@@ -1353,8 +1424,7 @@
         const cleanId = 'mk-' + String(analystName).replace(/\s+/g, '');
         const tier = document.getElementById(cleanId);
         if (!tier) return;
-        spentUltiPoints[analystName] = (Number(spentUltiPoints[analystName]) || 0) + ULTI_COST_POINTS;
-        await ultimateRankUp(tier);
+        await ultimateRankUp(tier, false);
     };
 
     window.awardEndShiftPoints = async function () {
@@ -1382,17 +1452,28 @@
     };
 
     window.ascendMKTower = function () {
+        const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) > 0 && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
+        if (tiersWithPts.length === 0) {
+            playDeniedSfx();
+            alert('🔒 No SAP Analyst currently has Points (> 0 pts) to unleash an Ultimate!\n\nProcess trucks (+1 pt per truck) or award End-of-Shift Top 1–5 Points first.');
+            return;
+        }
         const aron = document.getElementById('mk-AronDetiquiz');
-        if (aron && aron.nextElementSibling && aron.nextElementSibling.classList.contains('mk-tier')) {
-            ultimateRankUp(aron);
+        if (aron && Number(aron.dataset.availPts || 0) > 0 && aron.nextElementSibling && aron.nextElementSibling.classList.contains('mk-tier')) {
+            ultimateRankUp(aron, false);
         } else {
-            window.randomUltimateMK();
+            ultimateRankUp(tiersWithPts[0], false);
         }
     };
 
     window.randomUltimateMK = function () {
-        const tiers = [...tower.querySelectorAll('.mk-tier')].filter(t => t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
-        if (tiers.length) ultimateRankUp(tiers[Math.floor(Math.random() * tiers.length)]);
+        const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) > 0 && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
+        if (tiersWithPts.length === 0) {
+            playDeniedSfx();
+            alert('🔒 Cannot Unleash Random Ultimate!\n\nAll analysts currently have 0 Points. Earn points by processing trucks (+1 pt/truck) or End-of-Shift bonus first.');
+            return;
+        }
+        ultimateRankUp(tiersWithPts[Math.floor(Math.random() * tiersWithPts.length)], false);
     };
 
     window.toggleMkSfx = function () {
@@ -1453,7 +1534,7 @@
                 if (climberName) {
                     const tierEl = document.getElementById('mk-' + climberName.replace(/\s+/g, ''));
                     if (tierEl && tierEl.nextElementSibling && tierEl.nextElementSibling.classList.contains('mk-tier')) {
-                        await ultimateRankUp(tierEl);
+                        await ultimateRankUp(tierEl, true);
                     }
                 }
             }
