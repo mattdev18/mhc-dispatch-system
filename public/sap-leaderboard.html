@@ -572,7 +572,7 @@
                     <button type="button" class="lb-mode-btn active" id="btnModeDaily" onclick="switchLeaderboardPeriod('daily')">📅 DAILY RANKING</button>
                     <button type="button" class="lb-mode-btn" id="btnModeWeekly" onclick="switchLeaderboardPeriod('weekly')">🗓️ WEEKLY RANKING (7 DAYS)</button>
                 </div>
-                <div style="font-size:12px; color:#cbd5e1;" id="lbSummaryStats">Target SLA: <strong style="color:#4ade80;">&le; 15.0 mins/truck</strong></div>
+                <div style="font-size:12px; color:#cbd5e1;" id="lbSummaryStats"></div>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                 <button type="button" class="lb-action-btn" style="background:#dc2626; color:#fff;" id="btnAscendMK" onclick="window.ascendMKTower && window.ascendMKTower()">
@@ -587,25 +587,12 @@
                 <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
                     🔊 SFX: ON
                 </button>
+                <button type="button" class="lb-action-btn" style="background:#475569; color:#fff;" id="btnResetSavedPts" onclick="window.resetSavedShiftPoints && window.resetSavedShiftPoints()" data-roles="admin" title="Reset saved shift points to 0 and recompute strictly from 11/30/2026 Q001 data">
+                    🧹 Reset Points
+                </button>
                 <button type="button" class="lb-action-btn" style="background:#334155; color:#fff;" onclick="fetchLiveLeaderboard(true)">
                     🔄 Sync Live Data
                 </button>
-            </div>
-        </div>
-
-        <!-- Fair Scoring & Ultimate Pointing System Banner -->
-        <div class="lb-rules-banner">
-            <div class="lb-rule-card" style="border-left-color:#10b981;">
-                <strong>🔥 1. Truck Processed = +1 Ulti Point (10 Pts = Unleash Ulti!)</strong>
-                Bawat truck na ma-process ay may <strong>+1 Point</strong> (at <strong>-0.3m</strong> speed bonus). Kapag umabot sa <strong>10 Points (100% Ulti Bar)</strong>, puwede nang mag-<strong>⚡ UNLEASH ULTI!</strong> para i-K.O. ang nasa itaas!
-            </div>
-            <div class="lb-rule-card" style="border-left-color:#f59e0b;">
-                <strong>🏆 2. End of Shift (Truck Queue Reset) Pointing System</strong>
-                Sa dulo ng shift / reset ng Truck Queue: <strong>Top 1 = +10 pts</strong> &bull; <strong>Top 2 = +7 pts</strong> &bull; <strong>Top 3 = +5 pts</strong> &bull; <strong>Top 4 = +4 pts</strong> &bull; <strong>Top 5 = +3 pts</strong>!
-            </div>
-            <div class="lb-rule-card" style="border-left-color:#a855f7;">
-                <strong>📝 3. Delay Note Consideration &amp; Strictly #1 Champion</strong>
-                May valid <strong>Note / Remarks</strong> kapag tumagal (&gt;15m) = capped sa <strong>15.0m SLA</strong>. At tanging ang <strong>Top #1</strong> lang ang may hawak ng <strong>👑 GRAND CHAMPION</strong>!
             </div>
         </div>
 
@@ -941,9 +928,10 @@
 
     function computeRankingsFromTrucks(trucks) {
         const stats = {};
-        Object.keys(ANALYST_CHARACTERS).forEach(name => {
+        Object.keys(ANALYST_CHARACTERS).forEach((name, idx) => {
             stats[name] = {
                 name,
+                orderIdx: idx,
                 char: ANALYST_CHARACTERS[name],
                 rawDurations: [],
                 consideredDurations: [],
@@ -985,41 +973,14 @@
         const list = Object.values(stats).map(item => {
             const shiftPts = Number(serverShiftPoints[item.name] || 0);
             const spentPts = Number(spentUltiPoints[item.name] || 0);
-
-            if (totalCompletedDocs === 0) {
-                const rawAvg = item.char.defaultRawAvg;
-                const trucksCount = item.char.defaultTrucks;
-                const noteSaved = item.char.defaultNoteSaved || 0;
-                const volBonus = Number((trucksCount * VOLUME_BONUS_PER_TRUCK).toFixed(1));
-                const netScore = Number(Math.max(1.0, rawAvg - noteSaved - volBonus).toFixed(1));
-                const truckPts = trucksCount * POINTS_PER_TRUCK; // +1 pt per truck
-                const totalPts = truckPts + shiftPts;
-                const availPts = Math.max(0, totalPts - spentPts);
-                return {
-                    name: item.name,
-                    char: item.char,
-                    rawAvg,
-                    netScore,
-                    volBonus,
-                    truckPts,
-                    shiftPts,
-                    totalPts,
-                    availPts,
-                    ultiPct: Math.min(100, Math.round((availPts / ULTI_COST_POINTS) * 100)),
-                    ultiReady: availPts >= ULTI_COST_POINTS,
-                    noteSaved: Number(noteSaved.toFixed(1)),
-                    notedCount: item.char.defaultNotes || 0,
-                    trucksClosed: trucksCount,
-                    hasLiveDocs: true
-                };
-            }
+            const truckPts = item.trucksClosed * POINTS_PER_TRUCK; // +1 pt per actual truck processed
+            const totalPts = truckPts + shiftPts;
+            const availPts = Math.max(0, totalPts - spentPts);
 
             if (item.consideredDurations.length === 0) {
-                const truckPts = 0;
-                const totalPts = truckPts + shiftPts;
-                const availPts = Math.max(0, totalPts - spentPts);
                 return {
                     name: item.name,
+                    orderIdx: item.orderIdx,
                     char: item.char,
                     rawAvg: null,
                     netScore: null,
@@ -1042,12 +1003,10 @@
             const noteSaved = Number(Math.max(0, rawAvg - consideredAvg).toFixed(1));
             const volBonus = Number((item.trucksClosed * VOLUME_BONUS_PER_TRUCK).toFixed(1));
             const netScore = Number(Math.max(1.0, consideredAvg - volBonus).toFixed(1));
-            const truckPts = item.trucksClosed * POINTS_PER_TRUCK; // +1 pt per truck
-            const totalPts = truckPts + shiftPts;
-            const availPts = Math.max(0, totalPts - spentPts);
 
             return {
                 name: item.name,
+                orderIdx: item.orderIdx,
                 char: item.char,
                 rawAvg,
                 netScore,
@@ -1065,14 +1024,19 @@
             };
         });
 
+        // Sort strictly by real data:
+        // 1. Analysts with processed trucks sorted by fastest Net Score ascending (tie-breaker: higher totalPts, then more trucksClosed)
+        // 2. Analysts with 0 trucks sorted by higher totalPts (from shift bonus), then roster order
         list.sort((a, b) => {
             if (a.hasLiveDocs && !b.hasLiveDocs) return -1;
             if (!a.hasLiveDocs && b.hasLiveDocs) return 1;
             if (a.hasLiveDocs && b.hasLiveDocs) {
                 if (a.netScore !== b.netScore) return a.netScore - b.netScore;
-                return b.totalPts - a.totalPts;
+                if (b.totalPts !== a.totalPts) return b.totalPts - a.totalPts;
+                return b.trucksClosed - a.trucksClosed;
             }
-            return b.totalPts - a.totalPts || (a.char.defaultRawAvg - b.char.defaultRawAvg);
+            if (b.totalPts !== a.totalPts) return b.totalPts - a.totalPts;
+            return a.orderIdx - b.orderIdx;
         });
 
         return { list, totalCompletedDocs };
@@ -1471,9 +1435,7 @@
 
             const sumEl = document.getElementById('lbSummaryStats');
             if (sumEl) {
-                sumEl.innerHTML = totalCompletedDocs > 0
-                    ? `Live SAP Docs Completed: <strong style="color:#38bdf8;">${totalCompletedDocs} trucks</strong> &bull; Target SLA: <strong style="color:#4ade80;">&le; 15.0m</strong>`
-                    : `Target SLA: <strong style="color:#4ade80;">&le; 15.0 mins/truck</strong> &bull; <span style="color:#fbbf24;">Showing Baseline Seed (With Volume Bonus &amp; Remarks Consideration)</span>`;
+                sumEl.innerHTML = `<span style="color:#38bdf8;font-weight:700;">Live Data (From 11/30/2026 Q001): ${totalCompletedDocs} Trucks Processed</span>`;
             }
 
             const newOrder = list.map(x => x.name);

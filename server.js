@@ -1213,6 +1213,7 @@ app.patch('/api/trucks/:id/plate', requirePermission('trucks:plate'), async (req
 // -------------------------------------------------------------
 const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
 const SHIFT_TOP5_REWARDS = [10, 7, 5, 4, 3]; // Top 1..5 end-of-shift bonus points
+const SAP_POINTS_EPOCH_Key = 'sap_shift_points_v2_20261130'; // Fresh points storage starting 11/30/2026 Queue 1
 
 function parseTimeStrToMinsServer(str) {
     if (!str) return null;
@@ -1227,9 +1228,19 @@ function parseTimeStrToMinsServer(str) {
     return hh * 60 + mm + ss / 60;
 }
 
+async function getCurrentShiftCutoff() {
+    const cycleCutoff = getCurrentCycleCutoffIso();
+    const resetCfg = await get(`SELECT value FROM settings WHERE key = 'last_queue_reset'`);
+    let effectiveCutoff = cycleCutoff;
+    if (resetCfg && resetCfg.value && resetCfg.value > cycleCutoff) {
+        effectiveCutoff = resetCfg.value;
+    }
+    return { effectiveCutoff, cycleToday: getTodayString(12), actualToday: getActualDateString() };
+}
+
 async function getSavedShiftPoints() {
     try {
-        const row = await get(`SELECT value FROM settings WHERE key = 'sap_shift_points'`);
+        const row = await get(`SELECT value FROM settings WHERE key = ?`, [SAP_POINTS_EPOCH_Key]);
         if (row && row.value) return JSON.parse(row.value);
     } catch (e) {}
     return { scores: {}, history: [] };
@@ -1237,10 +1248,13 @@ async function getSavedShiftPoints() {
 
 async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence End of Shift') {
     try {
-        const startDate = getActualDateString();
+        const { effectiveCutoff, cycleToday } = await getCurrentShiftCutoff();
         const rows = await all(
-            `SELECT sap_analyst, sap_doc_start, sap_doc_end, remarks FROM trucks WHERE date >= ? AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL`,
-            [startDate]
+            `SELECT queue, date, sap_analyst, sap_doc_start, sap_doc_end, remarks FROM trucks
+             WHERE ((arrival_timestamp >= ? OR created_at >= ?) OR date >= '2026-11-30' OR date = ?)
+               AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL
+             ORDER BY id ASC`,
+            [effectiveCutoff, effectiveCutoff, cycleToday]
         );
         const byAnalyst = {};
         (rows || []).forEach(r => {
@@ -1257,17 +1271,11 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
             byAnalyst[r.sap_analyst].count++;
         });
 
-        let ranked = Object.values(byAnalyst).map(a => {
+        const ranked = Object.values(byAnalyst).map(a => {
             const avg = a.effs.reduce((x, y) => x + y, 0) / a.effs.length;
             const net = Math.max(1.0, avg - a.count * 0.3);
             return { name: a.name, netScore: Number(net.toFixed(1)), trucksClosed: a.count };
         }).sort((a, b) => a.netScore - b.netScore || b.trucksClosed - a.trucksClosed);
-
-        // If no live trucks recorded in current shift, fallback to the 8 default analysts order so admin testing works seamlessly
-        if (ranked.length === 0) {
-            const defaults = ['Roi Santos', 'Grant Gener', 'Gerwin Cristobal', 'Julius San Jose', 'Aron Detiquiz', 'Louell Santos', 'Marlo Romasanta', 'Erick Gulinao'];
-            ranked = defaults.map((name, idx) => ({ name, netScore: 5 + idx * 3, trucksClosed: Math.max(1, 15 - idx) }));
-        }
 
         const state = await getSavedShiftPoints();
         if (!state.scores) state.scores = {};
@@ -1291,8 +1299,8 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
         state.history = state.history.slice(0, 20);
 
         await run(
-            `INSERT OR REPLACE INTO settings (key, value) VALUES ('sap_shift_points', ?)`,
-            [JSON.stringify(state)]
+            `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+            [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
         );
 
         sapLeaderboardCache.daily = null;
@@ -1315,20 +1323,54 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         const cacheKey = period;
         const tsKey = period + 'Ts';
 
-        if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 15000)) {
+        if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 10000)) {
             return res.json(sapLeaderboardCache[cacheKey]);
         }
 
-        const startDate = period === 'weekly' ? getDateDaysAgo(6) : getActualDateString();
-        const rows = await all(
-            `SELECT sap_analyst, sap_doc_start, sap_doc_end, remarks FROM trucks WHERE date >= ? AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL`,
-            [startDate]
-        );
+        const { effectiveCutoff, cycleToday } = await getCurrentShiftCutoff();
+        let rows = [];
+
+        if (period === 'daily') {
+            // Strictly based on current shift / 11/30/2026 Queue 1 onwards
+            const allCycleTrucks = await all(
+                `SELECT id, queue, date, sap_analyst, sap_doc_start, sap_doc_end, remarks, arrival_timestamp, created_at
+                 FROM trucks
+                 WHERE (arrival_timestamp >= ? OR created_at >= ?)
+                    OR date >= '2026-11-30'
+                    OR date = ?
+                 ORDER BY id ASC`,
+                [effectiveCutoff, effectiveCutoff, cycleToday]
+            );
+            // Anchor from the latest Q001 (Queue 1) on or after 2026-11-30 if present
+            let q1Index = -1;
+            for (let i = allCycleTrucks.length - 1; i >= 0; i--) {
+                const q = String(allCycleTrucks[i].queue || '').trim().toUpperCase();
+                if (q === 'Q001' || q === '1') {
+                    q1Index = i;
+                    break;
+                }
+            }
+            const activeShiftSlice = q1Index >= 0 ? allCycleTrucks.slice(q1Index) : allCycleTrucks;
+            rows = activeShiftSlice.filter(t => t.sap_analyst && t.sap_doc_start && t.sap_doc_end);
+        } else {
+            const startDate = getDateDaysAgo(6);
+            rows = await all(
+                `SELECT id, queue, date, sap_analyst, sap_doc_start, sap_doc_end, remarks
+                 FROM trucks
+                 WHERE date >= ? AND date >= '2026-11-30'
+                   AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL
+                 ORDER BY id ASC`,
+                [startDate]
+            );
+        }
+
         const shiftPointsState = await getSavedShiftPoints();
 
         const payload = {
             success: true,
             period,
+            cycleDate: cycleToday,
+            effectiveCutoff,
             trucks: rows,
             shiftPoints: shiftPointsState.scores || {},
             lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null
@@ -1336,6 +1378,30 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         sapLeaderboardCache[cacheKey] = payload;
         sapLeaderboardCache[tsKey] = now;
         res.json(payload);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// API: Reset Saved Shift Points to Zero (Admin Only)
+app.post('/api/sap-leaderboard/reset-points', requireAuth, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin') {
+            return res.status(403).json({ success: false, error: 'Access Denied: Only Administrator can reset saved points.' });
+        }
+        const emptyState = { scores: {}, history: [] };
+        await run(
+            `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+            [SAP_POINTS_EPOCH_Key, JSON.stringify(emptyState)]
+        );
+        await run(
+            `INSERT OR REPLACE INTO settings (key, value) VALUES ('sap_shift_points', ?)`,
+            [JSON.stringify(emptyState)]
+        );
+        sapLeaderboardCache.daily = null;
+        sapLeaderboardCache.weekly = null;
+        io.emit('sap_shift_points_awarded', { record: null, scores: {} });
+        res.json({ success: true, message: 'Saved shift points have been reset to 0. Rankings now reflect live truck queue data from 11/30/2026 Q001.' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
