@@ -93,19 +93,24 @@
             }
 
             window.currentUser = data.user;
+            const userRole = String((data.user && data.user.role) || '').toLowerCase().trim();
+            const userName = String((data.user && data.user.username) || '').toLowerCase().trim();
+            const isAdminOrSap = userRole === 'admin' || userRole === 'sapanalyst' || userRole === 'sap_analyst' || userName === 'admin' || userName.includes('sap');
 
             whenDomReady(function () {
                 // Alisin ang mga elementong may data-roles na hindi kasama ang role ng user.
                 document.querySelectorAll('[data-roles]').forEach(function (el) {
-                    const roles = el.dataset.roles.split(',').map(function (r) { return r.trim(); });
-                    if (!roles.includes(data.user.role)) el.remove();
+                    const roles = el.dataset.roles.split(',').map(function (r) { return r.trim().toLowerCase(); });
+                    const allowed = roles.includes(userRole) || (isAdminOrSap && (roles.includes('admin') || roles.includes('sapanalyst')));
+                    if (!allowed) el.remove();
                 });
 
                 // Dynamic nav: itago ang mga nav link na wala sa screens ng user
                 // Nav links ay may data-screen attribute
                 document.querySelectorAll('[data-screen]').forEach(function (el) {
                     const sc = el.dataset.screen;
-                    if (!data.screens.includes(sc)) el.style.display = 'none';
+                    const allowedScreen = data.screens.includes(sc) || (sc === 'sap-leaderboard' && isAdminOrSap);
+                    if (!allowedScreen) el.style.display = 'none';
                 });
 
                 document.documentElement.style.visibility = '';

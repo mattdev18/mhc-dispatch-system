@@ -1340,6 +1340,7 @@
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                     <input type="text" id="searchInput" placeholder="Search plate, driver, queue..." oninput="renderTable()" style="max-width: 220px; padding: 8px 12px; font-size: 13px;">
+                    <a href="/sap-leaderboard" class="btn btn-primary" data-roles="admin,sapanalyst" style="background: linear-gradient(135deg, #dc2626, #991b1b); border: 1.5px solid #f59e0b; color: #fef08a; font-size: 12px; padding: 6px 12px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 8px rgba(220,38,38,0.35);">🏆 SAP Speed Leaderboard</a>
                     <button class="btn btn-outline" onclick="loadTodayData()">🔄 Refresh</button>
                     <button type="button" id="btnSoundAlarmToggle" class="btn btn-outline" onclick="toggleSoundAlarm()" style="font-size: 12px; padding: 6px 12px; border-color: #cbd5e1; color: #334155; display: inline-flex; align-items: center; gap: 5px; font-weight: 700;" title="Toggle Stale Truck Overdue Sound Alarm">
                         <span id="soundAlarmIcon">🔔</span>
