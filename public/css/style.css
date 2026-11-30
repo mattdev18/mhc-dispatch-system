@@ -122,22 +122,22 @@ header {
     background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(9, 42, 26, 0.98));
     border-bottom: 2px solid #16a34a;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    padding: 8px 24px;
+    padding: 8px 20px;
     box-shadow: 0 4px 14px rgba(0,0,0,0.4);
-    overflow-x: auto;
 }
 
 .nav-link {
     text-decoration: none;
     color: #e2e8f0;
-    padding: 7px 15px;
+    padding: 7px 13px;
     border-radius: 8px;
     font-weight: 700;
-    font-size: 13.5px;
+    font-size: 13px;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     transition: all 0.2s ease;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.12);

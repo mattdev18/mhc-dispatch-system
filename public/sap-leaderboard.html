@@ -1393,14 +1393,6 @@
             const isChamp = rankNum === 1;
             const isSilver = rankNum === 2;
             const isBronze = rankNum === 3;
-            const tierRoleCls = isChamp ? 'champion' : (isSilver ? 'rank-silver' : (isBronze ? 'rank-bronze' : ''));
-            const crownTitlePill = isChamp
-                ? `<span class="mk-champ-pill">${CROWN_GOLD_SVG}GRAND CHAMPION</span>`
-                : (isSilver
-                    ? `<span class="mk-silver-pill">${CROWN_SILVER_SVG}SILVER CROWN</span>`
-                    : (isBronze ? `<span class="mk-bronze-pill">${CROWN_BRONZE_SVG}BRONZE CROWN</span>` : ''));
-            const isSilver = rankNum === 2;
-            const isBronze = rankNum === 3;
             tier.classList.toggle('champion', isChamp);
             tier.classList.toggle('rank-silver', isSilver);
             tier.classList.toggle('rank-bronze', isBronze);
@@ -1493,6 +1485,14 @@
         tower.innerHTML = reversed.map((item, idx) => {
             const rankNum = rankedList.length - idx;
             const isChamp = rankNum === 1;
+            const isSilver = rankNum === 2;
+            const isBronze = rankNum === 3;
+            const tierRoleCls = isChamp ? 'champion' : (isSilver ? 'rank-silver' : (isBronze ? 'rank-bronze' : ''));
+            const crownTitlePill = isChamp
+                ? `<span class="mk-champ-pill">${CROWN_GOLD_SVG}GRAND CHAMPION</span>`
+                : (isSilver
+                    ? `<span class="mk-silver-pill">${CROWN_SILVER_SVG}SILVER CROWN</span>`
+                    : (isBronze ? `<span class="mk-bronze-pill">${CROWN_BRONZE_SVG}BRONZE CROWN</span>` : ''));
             const cleanId = 'mk-' + item.name.replace(/\s+/g, '');
             const netText = item.netScore !== null ? `${item.netScore.toFixed(1)}m NET` : '--';
             const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
