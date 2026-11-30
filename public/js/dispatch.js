@@ -482,6 +482,8 @@ function renderTable() {
 
         const isRecorderLocked = ['Completed', 'Departed', 'Cancelled'].includes(truck.status);
         const isRecorderReadOnly = isRecorderLocked || (role === 'sapanalyst');
+        const editPillStyle = 'font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 1px 5px; border-radius: 3px; background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; margin-left: 4px;';
+
         let recorderHtml;
         if (isRecorderReadOnly) {
             recorderHtml = truck.warehouse_recorder
@@ -489,15 +491,25 @@ function renderTable() {
                 : `<span style="color: #94a3b8; font-size: 12px;">—</span>`;
         } else {
             recorderHtml = truck.warehouse_recorder
-                ? `<button class="btn btn-outline" style="font-size: 11px; padding: 4px 8px; border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; font-weight: 700;" onclick="openRecorderModal(${truck.id})">👷 ${escapeHtml(truck.warehouse_recorder)} ✏️</button>`
+                ? `<button class="btn btn-outline" style="font-size: 11px; padding: 4px 8px; border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; font-weight: 700; display: inline-flex; align-items: center;" onclick="openRecorderModal(${truck.id})"><span>👷 ${escapeHtml(truck.warehouse_recorder)}</span><span style="${editPillStyle}">Edit</span></button>`
                 : `<button class="btn btn-outline" style="font-size: 11px; padding: 4px 8px; border: 1px dashed #94a3b8; color: #64748b; background: #f8fafc;" onclick="openRecorderModal(${truck.id})">➕ Assign</button>`;
+        }
+
+        let plateHtml = '';
+        if (role === 'admin') {
+            plateHtml = `<div style="display: inline-flex; align-items: center; gap: 6px;">`
+                + `<span style="font-weight: 700; color: #0f172a;">${escapeHtml(truck.truck_number)}</span>`
+                + `<button type="button" onclick="openEditPlateModal(${truck.id})" title="Administrator: Edit Plate Number" style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 6px; border-radius: 4px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; cursor: pointer; transition: all 0.15s;">Edit</button>`
+                + `</div>`;
+        } else {
+            plateHtml = `<span style="font-weight: 700; color: #0f172a;">${escapeHtml(truck.truck_number)}</span>`;
         }
 
         let priorityHtml = '';
         if (role === 'admin') {
-            priorityHtml = `<button type="button" class="btn btn-outline" style="font-size: 11px; padding: 3px 8px; border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" onclick="openEditPriorityModal(${truck.id})" title="Plant Admin: Click to reclassify Priority Category">`
+            priorityHtml = `<button type="button" class="btn btn-outline" style="font-size: 11px; padding: 3px 8px; border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center;" onclick="openEditPriorityModal(${truck.id})" title="Plant Admin: Click to reclassify Priority Category">`
                 + `<span>${escapeHtml(truck.priority || 'Standard')}</span>`
-                + `<span style="font-size: 10px; opacity: 0.85;">✏️</span>`
+                + `<span style="${editPillStyle}">Edit</span>`
                 + `</button>`;
         } else {
             priorityHtml = `<span class="badge badge-waiting">${escapeHtml(truck.priority || 'Standard')}</span>`;
@@ -575,7 +587,7 @@ function forceDepartTruck(id) {
                 <td><strong>${escapeHtml(truck.queue)}</strong></td>
                 <td>${doorText}</td>
                 <td>${dateBadge}</td>
-                <td style="font-weight: 700; color: #0f172a;">${escapeHtml(truck.truck_number)}</td>
+                <td>${plateHtml}</td>
                 <td>${escapeHtml(truck.driver_name)}</td>
                 <td>${escapeHtml(truck.company || '—')}</td>
                 <td>${escapeHtml(truck.load_type)}</td>
@@ -956,7 +968,7 @@ function buildSapActionButtons(truck) {
     if (!truck.sap_analyst) {
         steps.push(`<button class="btn btn-primary sap-btn" onclick="openSapAnalystModal(${truck.id})" title="Assign SAP OTC Analyst handling documentation">👤 Set Analyst</button>`);
     } else if (isCurrentUserAdmin()) {
-        steps.push(`<button class="btn sap-btn" style="background:#0284c7;color:#fff;border:1.5px solid #0369a1;font-weight:700;padding:3px 8px;font-size:11px;border-radius:4px;cursor:pointer;" onclick="openSapAnalystModal(${truck.id})" title="Admin Edit: Click to reassign or change SAP Analyst name">👤 ${escapeHtml(truck.sap_analyst.split(' ')[0])} ✏️ Edit</button>`);
+        steps.push(`<button class="btn sap-btn" style="background:#0284c7;color:#fff;border:1.5px solid #0369a1;font-weight:700;padding:3px 8px;font-size:11px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;" onclick="openSapAnalystModal(${truck.id})" title="Admin Edit: Click to reassign or change SAP Analyst name"><span>👤 ${escapeHtml(truck.sap_analyst.split(' ')[0])}</span><span style="font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;padding:1px 5px;border-radius:3px;background:rgba(255,255,255,0.22);color:#fff;">Edit</span></button>`);
     } else {
         steps.push(`<span class="sap-done-badge" title="Assigned Analyst: ${escapeHtml(truck.sap_analyst)}">👤 ${escapeHtml(truck.sap_analyst.split(' ')[0])} ✓</span>`);
     }
@@ -1011,7 +1023,7 @@ function buildAdminCompletedButtons(truck) {
     if (!truck.sap_analyst) {
         steps.push(`<button class="btn btn-primary sap-btn" onclick="openSapAnalystModal(${truck.id})" title="Assign SAP OTC Analyst handling documentation">👤 Set Analyst</button>`);
     } else {
-        steps.push(`<button class="btn sap-btn" style="background:#0284c7;color:#fff;border:1.5px solid #0369a1;font-weight:700;padding:3px 8px;font-size:11px;border-radius:4px;cursor:pointer;" onclick="openSapAnalystModal(${truck.id})" title="Admin Edit: Click to reassign or change SAP Analyst name if selected in error">👤 ${escapeHtml(truck.sap_analyst.split(' ')[0])} ✏️ Edit</button>`);
+        steps.push(`<button class="btn sap-btn" style="background:#0284c7;color:#fff;border:1.5px solid #0369a1;font-weight:700;padding:3px 8px;font-size:11px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;" onclick="openSapAnalystModal(${truck.id})" title="Admin Edit: Click to reassign or change SAP Analyst name if selected in error"><span>👤 ${escapeHtml(truck.sap_analyst.split(' ')[0])}</span><span style="font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;padding:1px 5px;border-radius:3px;background:rgba(255,255,255,0.22);color:#fff;">Edit</span></button>`);
     }
 
     // SAP: Document Start
@@ -1147,7 +1159,7 @@ async function executeSapAnalyst(analystName) {
     // Confirmation prompt before committing SAP analyst selection
     const isEdit = truck && truck.sap_analyst && truck.sap_analyst !== analystName;
     const confirmMessage = isEdit
-        ? `✏️ Confirm SAP Analyst Reassignment:\n\nAre you sure you want to change the analyst from "${truck.sap_analyst}" to "${analystName}" for ${label}?\n\n(Click OK to confirm, Cancel to select another)`
+        ? `Confirm SAP Analyst Reassignment:\n\nAre you sure you want to change the analyst from "${truck.sap_analyst}" to "${analystName}" for ${label}?\n\n(Click OK to confirm, Cancel to select another)`
         : `👤 Confirm SAP Analyst Assignment:\n\nAre you sure you want to assign "${analystName}" to process documents for ${label}?\n\n(Click OK to confirm, Cancel to select another)`;
 
     const confirmed = confirm(confirmMessage);
@@ -2140,6 +2152,94 @@ async function executeSavePriority() {
         if (btn) {
             btn.disabled = false;
             btn.textContent = '✓ Confirm & Update Priority';
+        }
+    }
+}
+
+// =============================================================
+// ADMIN: EDIT VEHICLE PLATE NUMBER
+// =============================================================
+let selectedTruckForPlate = null;
+
+function openEditPlateModal(truckId) {
+    selectedTruckForPlate = getTruckFromCache(truckId);
+    if (!selectedTruckForPlate) return;
+
+    const truckIdInput = document.getElementById('editPlateTruckId');
+    if (truckIdInput) truckIdInput.value = selectedTruckForPlate.id;
+
+    const summaryEl = document.getElementById('plateTruckSummary');
+    if (summaryEl) {
+        summaryEl.innerHTML = `
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <div><strong>Queue:</strong> ${escapeHtml(selectedTruckForPlate.queue || '—')}</div>
+                <div><strong>Current Plate:</strong> <strong>${escapeHtml(selectedTruckForPlate.truck_number || '—')}</strong></div>
+                <div><strong>Driver:</strong> ${escapeHtml(selectedTruckForPlate.driver_name || '—')}</div>
+                <div><strong>Hauler:</strong> ${escapeHtml(selectedTruckForPlate.company || '—')}</div>
+            </div>
+        `;
+    }
+
+    const plateInput = document.getElementById('editPlateInput');
+    if (plateInput) {
+        plateInput.value = selectedTruckForPlate.truck_number || '';
+        setTimeout(() => {
+            plateInput.focus();
+            plateInput.select();
+        }, 50);
+    }
+
+    const modal = document.getElementById('editPlateModal');
+    if (modal) modal.classList.add('show');
+}
+
+function closeEditPlateModal() {
+    const modal = document.getElementById('editPlateModal');
+    if (modal) modal.classList.remove('show');
+    selectedTruckForPlate = null;
+}
+
+async function executeSavePlate() {
+    const truckIdInput = document.getElementById('editPlateTruckId');
+    const truckId = truckIdInput ? truckIdInput.value : null;
+    const plateInput = document.getElementById('editPlateInput');
+    const newPlate = plateInput ? plateInput.value.trim().toUpperCase() : '';
+
+    if (!truckId || !newPlate) {
+        alert('Please enter a valid Plate Number.');
+        return;
+    }
+
+    const btn = document.getElementById('btnSavePlate');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+    }
+
+    try {
+        const token = getAuthToken();
+        const res = await fetch('/api/trucks/' + encodeURIComponent(truckId) + '/plate', {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({ truck_number: newPlate })
+        });
+
+        const data = await res.json();
+        if (data.success) {
+            closeEditPlateModal();
+            loadTodayData();
+        } else {
+            alert('Failed to update plate number: ' + (data.error || 'Unknown error'));
+        }
+    } catch (err) {
+        alert('Network error: ' + err.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Confirm & Update Plate';
         }
     }
 }

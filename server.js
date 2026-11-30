@@ -155,6 +155,7 @@ const PERMISSIONS = {
     'users:manage':     ['admin'],
     'queue:reset':      ['admin'],
     'trucks:priority':  ['admin'],
+    'trucks:plate':     ['admin'],
     'trucks:quick_depart': ['admin'],
     'trucks:force_depart': ['admin']
 };
@@ -1142,6 +1143,56 @@ app.patch('/api/trucks/:id/priority', requirePermission('trucks:priority'), asyn
             message: `Priority successfully changed from "${oldPriority}" to "${cleanPriority}".`,
             old_priority: oldPriority,
             new_priority: cleanPriority,
+            truck: updatedTruck
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// API: Update Truck Plate Number (PROTECTED - Admin Only)
+app.patch('/api/trucks/:id/plate', requirePermission('trucks:plate'), async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        const { truck_number } = req.body;
+
+        if (!truck_number || !String(truck_number).trim()) {
+            return res.status(400).json({ success: false, error: 'Plate number is required.' });
+        }
+
+        const cleanPlate = String(truck_number).trim().toUpperCase();
+
+        const truck = await get('SELECT * FROM trucks WHERE id = ?', [id]);
+        if (!truck) {
+            return res.status(404).json({ success: false, error: 'Truck not found.' });
+        }
+
+        // Prevent duplicate active plate number on a different active truck
+        const duplicateActive = await get(
+            `SELECT id, queue, truck_number FROM trucks WHERE UPPER(truck_number) = ? AND id != ? AND status NOT IN ('Departed', 'Cancelled')`,
+            [cleanPlate, id]
+        );
+        if (duplicateActive) {
+            return res.status(400).json({
+                success: false,
+                error: `Plate number "${cleanPlate}" is currently active under Queue ${duplicateActive.queue}.`
+            });
+        }
+
+        const oldPlate = truck.truck_number || '';
+
+        await run('UPDATE trucks SET truck_number = ? WHERE id = ?', [cleanPlate, id]);
+
+        const updatedTruck = await get('SELECT * FROM trucks WHERE id = ?', [id]);
+
+        io.emit('truck_status_changed', updatedTruck);
+        io.emit('queue_updated');
+
+        res.json({
+            success: true,
+            message: `Plate number successfully updated from "${oldPlate}" to "${cleanPlate}".`,
+            old_plate: oldPlate,
+            new_plate: cleanPlate,
             truck: updatedTruck
         });
     } catch (err) {

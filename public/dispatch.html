@@ -1934,6 +1934,42 @@
         </div>
     </div>
 
+    <!-- Modal: Admin Edit Plate Number (100% Professional English) -->
+    <div class="modal" id="editPlateModal">
+        <div class="modal-content" style="max-width: 490px; text-align: left;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
+                <div style="width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; color: #1d4ed8; border: 1.5px solid #bfdbfe; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; flex-shrink: 0;">
+                    ID
+                </div>
+                <div>
+                    <h3 style="color: #0f172a; margin: 0; font-size: 18px; font-weight: 800;">Edit Vehicle Plate Number</h3>
+                    <div style="font-size: 12px; color: #1d4ed8; font-weight: 700; margin-top: 2px;">ADMINISTRATOR PRIVILEGE</div>
+                </div>
+            </div>
+
+            <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-left: 5px solid #0284c7; border-radius: 10px; padding: 11px 14px; margin-bottom: 16px; font-size: 12.5px; line-height: 1.5; color: #334155;">
+                Correcting a vehicle's registered <strong>Plate Number</strong> immediately updates all live dispatch boards, TV displays, and SAP documentation records.
+            </div>
+
+            <div id="plateTruckSummary" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 13px; line-height: 1.6; color: #334155;"></div>
+
+            <form id="editPlateForm" onsubmit="event.preventDefault(); executeSavePlate();">
+                <input type="hidden" id="editPlateTruckId">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                    Corrected Plate Number <span style="color: #dc2626;">*</span>
+                </label>
+                <input type="text" id="editPlateInput" placeholder="e.g. NBD-1234" required autocomplete="off" style="width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 15px; box-sizing: border-box; margin-bottom: 16px; background: white; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeEditPlateModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btnSavePlate" style="background: linear-gradient(135deg, #0284c7, #0369a1); border: none; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);">
+                        Confirm &amp; Update Plate
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
         <!-- Modal: Admin Quick Depart (Clear Stale Truck Override) -->
     <div class="modal" id="quickDepartModal">
         <div class="modal-content" style="max-width: 520px; text-align: left;">
