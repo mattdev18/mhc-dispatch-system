@@ -558,6 +558,169 @@
             white-space: nowrap;
             animation: pulseUltiReady 1.2s infinite ease-in-out;
         }
+
+        /* ========================================================
+           MOBILE & TABLET RESPONSIVE WEB DESIGN (PHONE OPTIMIZED)
+        ======================================================== */
+        @media (max-width: 768px) {
+            .lb-page-wrap {
+                padding: 10px 8px 36px;
+            }
+            .lb-top-controls {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 10px 12px;
+                gap: 10px;
+            }
+            .lb-mode-tabs {
+                width: 100%;
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+            }
+            .lb-mode-btn {
+                padding: 8px 6px;
+                font-size: 11.5px;
+                text-align: center;
+            }
+            .lb-action-btn {
+                flex: 1 1 calc(50% - 6px);
+                justify-content: center;
+                padding: 8px 8px;
+                font-size: 11px;
+            }
+            .lb-ulti-reminder {
+                flex-direction: column;
+                align-items: flex-start;
+                padding: 10px 12px;
+                font-size: 11.5px;
+                gap: 6px;
+            }
+            .mk-arena {
+                padding: 16px 10px;
+                border-radius: 12px;
+            }
+            .mk-title {
+                font-size: 20px;
+                letter-spacing: 1.5px;
+            }
+            .mk-subtitle {
+                font-size: 10.5px;
+                letter-spacing: 1px;
+                line-height: 1.4;
+            }
+            .mk-tier {
+                flex-wrap: wrap;
+                height: auto !important;
+                min-height: 0 !important;
+                padding: 10px 10px;
+                gap: 8px;
+                align-items: center;
+            }
+            .mk-standing-fighter {
+                width: 56px;
+                height: 66px;
+                margin-right: 4px;
+            }
+            .mk-standing-fighter img {
+                height: 62px;
+                max-width: 62px;
+            }
+            .mk-standing-fighter::after {
+                width: 46px;
+                height: 10px;
+            }
+            .mk-rank-badge {
+                width: 36px;
+                height: 32px;
+                font-size: 12px;
+                margin-right: 4px;
+            }
+            .mk-analyst-info {
+                flex: 1 1 calc(100% - 115px);
+                min-width: 145px;
+            }
+            .mk-name {
+                font-size: 13.5px !important;
+                gap: 4px;
+            }
+            .mk-champ-pill,
+            .mk-bonus-pill {
+                font-size: 9px !important;
+                padding: 1px 5px !important;
+            }
+            .mk-sub-meta {
+                font-size: 10.5px;
+                gap: 4px;
+            }
+            .mk-ulti-gauge-wrap {
+                flex-wrap: wrap;
+                gap: 5px;
+                margin-top: 5px;
+            }
+            .mk-ulti-bar-bg {
+                width: 85px;
+                height: 6px;
+            }
+            .mk-unleash-btn {
+                font-size: 9px;
+                padding: 3px 7px;
+            }
+            .mk-metrics-col {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-right: 0;
+                padding-top: 6px;
+                border-top: 1px dashed rgba(255, 255, 255, 0.12);
+                text-align: left;
+            }
+            .mk-speed {
+                font-size: 14px;
+            }
+            .mk-raw-speed {
+                margin-top: 0;
+                font-size: 10px;
+            }
+            .indicator-arrow {
+                font-size: 10px;
+                padding: 3px 8px;
+                margin-left: auto;
+            }
+            .mk-ult-banner {
+                padding: 6px 14px;
+                max-width: 92vw;
+                white-space: normal;
+            }
+            .mk-ult-banner b {
+                font-size: 20px;
+            }
+            .mk-ko-stamp {
+                font-size: 34px;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .lb-action-btn {
+                flex: 1 1 100%;
+            }
+            .mk-standing-fighter {
+                width: 48px;
+                height: 58px;
+            }
+            .mk-standing-fighter img {
+                height: 54px;
+                max-width: 54px;
+            }
+            .mk-rank-badge {
+                width: 32px;
+                height: 28px;
+                font-size: 11px;
+            }
+            .mk-analyst-info {
+                flex: 1 1 calc(100% - 96px);
+            }
+        }
     </style>
 </head>
 <body>
@@ -634,7 +797,7 @@
         <div class="mk-arena">
             <div class="mk-title-wrap">
                 <div class="mk-title">MHC BATTLE TOWER</div>
-                <div class="mk-subtitle" id="mkSubtitleText">SPEED + VOLUME BONUS + REMARKS CONSIDERATION &bull; FINISH THE DOCUMENTATION!</div>
+                <div class="mk-subtitle" id="mkSubtitleText">SPEED + VOLUME BONUS &bull; FINISH THE DOCUMENTATION!</div>
             </div>
 
             <div class="mk-tower" id="mkTower">
