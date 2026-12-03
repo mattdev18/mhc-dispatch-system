@@ -339,9 +339,9 @@ app.post('/api/auth/change-password', requireAuth, async (req, res) => {
 // HELPERS
 // -------------------------------------------------------------
 
-// Operational date based on 12:00 PM daily cycle cut-off:
-// Trucks registered between 12:00 PM today and 11:59 AM tomorrow share the same operational date.
-function getTodayString(offsetHours = 12) {
+// Operational date based on 3:00 PM daily cycle cut-off:
+// Trucks registered between 3:00 PM today and 2:59 PM tomorrow share the same operational date.
+function getTodayString(offsetHours = 15) {
     const d = new Date(Date.now() - offsetHours * 60 * 60 * 1000);
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Manila',
@@ -351,10 +351,28 @@ function getTodayString(offsetHours = 12) {
     }).format(d);
 }
 
-// Compute the ISO timestamp of the current 12:00 PM cut-off
+// Compute the ISO timestamp of the current 3:00 PM cut-off
 function getCurrentCycleCutoffIso() {
-    const cycleDateStr = getTodayString(12); // e.g. "2026-11-11"
-    return new Date(`${cycleDateStr}T12:00:00+08:00`).toISOString();
+    const cycleDateStr = getTodayString(15); // e.g. "2026-12-03"
+    return new Date(`${cycleDateStr}T15:00:00+08:00`).toISOString();
+}
+
+// Compute current/next queue sequence safely without duplicating queue codes across cutoff transitions
+async function getCycleQueueStats(effectiveCutoff) {
+    const rows = await all(
+        `SELECT queue FROM trucks WHERE (arrival_timestamp >= ? OR created_at >= ?)`,
+        [effectiveCutoff, effectiveCutoff]
+    );
+    let maxNum = 0;
+    for (const r of rows) {
+        const m = String(r.queue || '').trim().match(/^Q?(\d+)$/i);
+        if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > maxNum) maxNum = n;
+        }
+    }
+    const currentNum = Math.max(rows.length, maxNum);
+    return { count: rows.length, currentNum, nextNum: currentNum + 1 };
 }
 
 function getTimeString() {
@@ -403,7 +421,7 @@ async function getAvailableDoor() {
 async function handleGetTrucks(req, res) {
     try {
         const actualToday = getActualDateString();
-        const cycleToday = getTodayString(12);
+        const cycleToday = getTodayString(15);
         const scope = req.query.scope || 'today_only';
         const days = parseInt(req.query.days) || 1;
         const startDate = getDateDaysAgo(days - 1);
@@ -424,7 +442,7 @@ async function handleGetTrucks(req, res) {
             params = [];
         } else if (scope === 'today_only' || req.query.days === '1' || (!req.query.scope && !req.query.days)) {
             // "Today" Operational Cycle:
-            // ALL trucks starting from Queue 1 of the current cycle (from last reset or 12:00 PM cutoff),
+            // ALL trucks starting from Queue 1 of the current cycle (from last reset or 3:00 PM cutoff),
             // INCLUDING Departed trucks, Completed trucks, and any active trucks!
             query = `
                 SELECT * FROM trucks 
@@ -474,7 +492,7 @@ app.get('/api/trucks', handleGetTrucks);
 app.get('/api/stats/today', async (req, res) => {
     try {
         const actualToday = getActualDateString();
-        const cycleToday = getTodayString(12);
+        const cycleToday = getTodayString(15);
         const weekStartDate = getDateDaysAgo(6);
 
         const cycleCutoff = getCurrentCycleCutoffIso();
@@ -576,7 +594,7 @@ app.post('/api/trucks/register', requirePermission('trucks:register'), async (re
             });
         }
 
-        // Generate Queue Number (12:00 PM cycle cut-off & manual reset support)
+        // Generate Queue Number (3:00 PM cycle cut-off & manual reset support)
         const cycleCutoff = getCurrentCycleCutoffIso();
         const resetCfg = await get(`SELECT value FROM settings WHERE key = 'last_queue_reset'`);
         let effectiveCutoff = cycleCutoff;
@@ -584,11 +602,7 @@ app.post('/api/trucks/register', requirePermission('trucks:register'), async (re
             effectiveCutoff = resetCfg.value;
         }
 
-        const countRow = await get(
-            `SELECT count(*) as total FROM trucks WHERE (arrival_timestamp >= ? OR created_at >= ?)`,
-            [effectiveCutoff, effectiveCutoff]
-        );
-        const nextNum = (countRow ? countRow.total : 0) + 1;
+        const { nextNum } = await getCycleQueueStats(effectiveCutoff);
         const queueCode = 'Q' + String(nextNum).padStart(3, '0');
 
         const now = new Date();
@@ -1046,20 +1060,16 @@ app.get('/api/queue/status', requireAuth, async (req, res) => {
             effectiveCutoff = resetCfg.value;
         }
 
-        const countRow = await get(
-            `SELECT count(*) as total FROM trucks WHERE (arrival_timestamp >= ? OR created_at >= ?)`,
-            [effectiveCutoff, effectiveCutoff]
-        );
-        const count = countRow ? countRow.total : 0;
-        const currentQueue = count > 0 ? ('Q' + String(count).padStart(3, '0')) : 'Q000';
-        const nextQueue = 'Q' + String(count + 1).padStart(3, '0');
+        const { currentNum, nextNum } = await getCycleQueueStats(effectiveCutoff);
+        const currentQueue = currentNum > 0 ? ('Q' + String(currentNum).padStart(3, '0')) : 'Q000';
+        const nextQueue = 'Q' + String(nextNum).padStart(3, '0');
 
         res.json({
             success: true,
             current_queue: currentQueue,
             next_queue: nextQueue,
             effective_cutoff: effectiveCutoff,
-            cycle_date: getTodayString(12)
+            cycle_date: getTodayString(15)
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -1242,7 +1252,7 @@ async function getCurrentShiftCutoff() {
     if (resetCfg && resetCfg.value && resetCfg.value > cycleCutoff) {
         effectiveCutoff = resetCfg.value;
     }
-    return { effectiveCutoff, cycleToday: getTodayString(12), actualToday: getActualDateString() };
+    return { effectiveCutoff, cycleToday: getTodayString(15), actualToday: getActualDateString() };
 }
 
 async function isNewPointsRewardsActive() {
@@ -1353,6 +1363,8 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
 
         const state = await getSavedShiftPoints();
         if (!Array.isArray(state.history)) state.history = [];
+        const previousScores = { ...(state.scores || {}) };
+        const previousSpent = { ...(state.spent || {}) };
 
         // At End of Shift (Queue Reset):
         // Old accumulated shift power & spent power from the finished shift expire (reset to 0),
@@ -1382,6 +1394,8 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
             at: new Date().toISOString(),
             reason: triggerReason,
             newRewardsActive: useNewRewards,
+            previousScores,
+            previousSpent,
             awarded
         };
         state.history.unshift(record);
@@ -1420,24 +1434,33 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         }
 
         const { effectiveCutoff, cycleToday } = await getCurrentShiftCutoff();
+        const newRewardsActive = await isNewPointsRewardsActive();
         let rows = [];
 
         if (period === 'daily') {
             rows = await getActiveShiftSapTrucks(effectiveCutoff, cycleToday);
+            if (!newRewardsActive) {
+                rows = rows.filter(t => t.sap_analyst && t.sap_doc_start && t.sap_doc_end);
+            }
         } else {
             const startDate = getDateDaysAgo(6);
             rows = await all(
-                `SELECT id, queue, date, status, sap_analyst, sap_doc_start, sap_doc_end, remarks
-                 FROM trucks
-                 WHERE date >= ? AND date >= '2026-11-30'
-                   AND sap_analyst IS NOT NULL AND (status IS NULL OR status != 'Cancelled')
-                 ORDER BY id ASC`,
+                newRewardsActive
+                    ? `SELECT id, queue, date, status, sap_analyst, sap_doc_start, sap_doc_end, remarks
+                       FROM trucks
+                       WHERE date >= ? AND date >= '2026-11-30'
+                         AND sap_analyst IS NOT NULL AND (status IS NULL OR status != 'Cancelled')
+                       ORDER BY id ASC`
+                    : `SELECT id, queue, date, status, sap_analyst, sap_doc_start, sap_doc_end, remarks
+                       FROM trucks
+                       WHERE date >= ? AND date >= '2026-11-30'
+                         AND sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NOT NULL
+                       ORDER BY id ASC`,
                 [startDate]
             );
         }
 
         const shiftPointsState = await getSavedShiftPoints();
-        const newRewardsActive = await isNewPointsRewardsActive();
 
         const payload = {
             success: true,
@@ -1450,7 +1473,8 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
             trucks: rows,
             shiftPoints: shiftPointsState.scores || {},
             spentPoints: shiftPointsState.spent || {},
-            lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null
+            lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null,
+            shiftHistory: (shiftPointsState.history || []).slice(0, 10)
         };
         sapLeaderboardCache[cacheKey] = payload;
         sapLeaderboardCache[tsKey] = now;
@@ -1521,6 +1545,66 @@ app.post('/api/sap-leaderboard/end-shift', requireAuth, async (req, res) => {
         }
         const result = await awardShiftEndLeaderboardPoints('SAP Analyst Finalized End of Shift');
         res.json({ success: true, result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// API: Restore Previous Shift Points & Ranking from History (Admin or SAP Analyst Only)
+app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req, res) => {
+    try {
+        const isAuthorized = req.user.role === 'admin'
+            || req.user.role === 'sapanalyst'
+            || String(req.user.username || '').toLowerCase() === 'sapanalyst';
+        if (!isAuthorized) {
+            return res.status(403).json({ success: false, error: 'Access Denied: Admin or SAP Analyst only.' });
+        }
+
+        const { expectedAt } = req.body || {};
+        const state = await getSavedShiftPoints();
+        if (!Array.isArray(state.history) || state.history.length === 0) {
+            return res.status(400).json({ success: false, error: 'No shift award history to restore from.' });
+        }
+
+        if (expectedAt && state.history[0].at !== expectedAt) {
+            return res.status(409).json({
+                success: false,
+                error: 'Latest shift award timestamp does not match expectedAt.',
+                latestAt: state.history[0].at
+            });
+        }
+
+        const removed = state.history.shift();
+        if (removed && removed.previousScores) {
+            state.scores = { ...removed.previousScores };
+            state.spent = { ...(removed.previousSpent || {}) };
+        } else if (state.history.length > 0 && Array.isArray(state.history[0].awarded)) {
+            const restoredScores = {};
+            state.history[0].awarded.forEach(a => {
+                if (a && a.name) restoredScores[a.name] = Number(a.totalShiftPoints ?? a.pointsAdded ?? 0);
+            });
+            state.scores = restoredScores;
+            state.spent = {};
+        } else {
+            state.scores = {};
+            state.spent = {};
+        }
+
+        await run(
+            `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+            [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
+        );
+        sapLeaderboardCache.daily = null;
+        sapLeaderboardCache.weekly = null;
+        io.emit('sap_shift_points_awarded', { record: state.history[0] || null, scores: state.scores });
+
+        res.json({
+            success: true,
+            removed,
+            restoredScores: state.scores,
+            restoredSpent: state.spent,
+            activeRecord: state.history[0] || null
+        });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

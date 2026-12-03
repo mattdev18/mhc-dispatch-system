@@ -1548,7 +1548,7 @@
                 ? `<span class="mk-bonus-pill pill-shift" title="Earned End-of-Shift Bonus Power (Top 1-8 On-Duty)">🏆 Shift Bonus: +${item.shiftPts}⚡ Power</span>`
                 : '';
 
-            const onDutyPill = item.inProgressDocs > 0
+            const onDutyPill = (newRewardsActive && item.inProgressDocs > 0)
                 ? `<span class="mk-bonus-pill pill-shift" title="On duty and currently processing SAP documentation — eligible for End-of-Shift Bonus">📋 On Duty: Processing (${item.inProgressDocs})</span>`
                 : '';
 
