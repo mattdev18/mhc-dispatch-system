@@ -619,6 +619,11 @@ app.post('/api/trucks/register', requirePermission('trucks:register'), async (re
 
         const newTruck = await get(`SELECT * FROM trucks WHERE id = ?`, [insertResult.lastID]);
 
+        if (queueCode === 'Q001') {
+            sapLeaderboardCache.daily = null;
+            sapLeaderboardCache.weekly = null;
+        }
+
         io.emit('truck_registered', newTruck);
         io.emit('queue_updated');
 
@@ -1212,7 +1217,9 @@ app.patch('/api/trucks/:id/plate', requirePermission('trucks:plate'), async (req
 //   2. End of Shift (Truck Queue Reset): Top 1 = +10 pts, Top 2 = +8 pts, Top 3 = +7 pts, Top 4 = +6 pts, Top 5-8 = +5 pts (for on-duty analysts)
 // -------------------------------------------------------------
 const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
-const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Top 1=+10, Top 2=+8, Top 3=+7, Top 4=+6, Top 5-8=+5
+const SHIFT_LEGACY_REWARDS = [10, 7, 5, 4, 3]; // Active before 2026-12-04 Q001 (Top 1-5, completed docs only)
+const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Active starting 2026-12-04 Q001 (Top 1-8, including on-duty processing docs)
+const NEW_REWARDS_START_DATE = '2026-12-04';
 const SAP_POINTS_EPOCH_Key = 'sap_shift_points_v2_20261130'; // Fresh points storage starting 11/30/2026 Queue 1
 
 function parseTimeStrToMinsServer(str) {
@@ -1236,6 +1243,17 @@ async function getCurrentShiftCutoff() {
         effectiveCutoff = resetCfg.value;
     }
     return { effectiveCutoff, cycleToday: getTodayString(12), actualToday: getActualDateString() };
+}
+
+async function isNewPointsRewardsActive() {
+    const actualToday = getActualDateString();
+    if (actualToday > NEW_REWARDS_START_DATE) return true;
+    if (actualToday < NEW_REWARDS_START_DATE) return false;
+    const q1 = await get(
+        `SELECT id FROM trucks WHERE date >= ? AND (UPPER(TRIM(queue)) = 'Q001' OR TRIM(queue) = '1') LIMIT 1`,
+        [NEW_REWARDS_START_DATE]
+    );
+    return !!q1;
 }
 
 async function getActiveShiftSapTrucks(effectiveCutoff, cycleToday) {
@@ -1311,8 +1329,11 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
             }
         });
 
+        const useNewRewards = await isNewPointsRewardsActive();
+        const rewardTable = useNewRewards ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS;
+
         const ranked = Object.values(byAnalyst)
-            .filter(a => a.count > 0 || a.inProgressCount > 0)
+            .filter(a => useNewRewards ? (a.count > 0 || a.inProgressCount > 0) : a.count > 0)
             .map(a => {
                 if (a.count > 0) {
                     const avg = a.effs.reduce((x, y) => x + y, 0) / a.effs.length;
@@ -1335,11 +1356,11 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
 
         // At End of Shift (Queue Reset):
         // Old accumulated shift power & spent power from the finished shift expire (reset to 0),
-        // and only the newly awarded Top 1-8 End-of-Shift Power (+10, +8, +7, +6, +5, +5, +5, +5 for on-duty analysts) carries into the new shift!
+        // and only the newly awarded End-of-Shift Power carries into the new shift!
         const freshScores = {};
         const awarded = [];
-        ranked.slice(0, 8).forEach((item, idx) => {
-            const pts = SHIFT_RANK_REWARDS[idx] || 0;
+        ranked.slice(0, rewardTable.length).forEach((item, idx) => {
+            const pts = rewardTable[idx] || 0;
             if (pts > 0) {
                 freshScores[item.name] = pts;
                 awarded.push({
@@ -1360,6 +1381,7 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
         const record = {
             at: new Date().toISOString(),
             reason: triggerReason,
+            newRewardsActive: useNewRewards,
             awarded
         };
         state.history.unshift(record);
@@ -1415,12 +1437,16 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         }
 
         const shiftPointsState = await getSavedShiftPoints();
+        const newRewardsActive = await isNewPointsRewardsActive();
 
         const payload = {
             success: true,
             period,
             cycleDate: cycleToday,
             effectiveCutoff,
+            newRewardsActive,
+            newRewardsStartDate: NEW_REWARDS_START_DATE,
+            activeShiftRewards: newRewardsActive ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS,
             trucks: rows,
             shiftPoints: shiftPointsState.scores || {},
             spentPoints: shiftPointsState.spent || {},

@@ -893,8 +893,8 @@
                 <div style="font-size:12px; color:#cbd5e1;" id="lbSummaryStats"></div>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="sapanalyst" title="Award End-of-Shift Bonus Power for On-Duty Analysts (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)">
-                    🏆 END SHIFT BONUS (TOP 1-8)
+                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="sapanalyst" title="Current End-of-Shift Bonus (Top 1-5: +10, +7, +5, +4, +3). New Top 1-8 On-Duty Rewards (+10,+8,+7,+6,+5) activate automatically when Queue 1 starts on 12/04/2026.">
+                    🏆 END SHIFT BONUS (TOP 1-5)
                 </button>
                 <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
                     🔊 SFX: ON
@@ -961,10 +961,13 @@
     const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed
     const POINTS_PER_TRUCK = 1;         // +1 Point per truck processed
     const ULTI_COST_POINTS = 3;        // 3 ⚡ Power (Points) = 100% Ulti Gauge to Unleash Ultimate
-    const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Top 1=+10, Top 2=+8, Top 3=+7, Top 4=+6, Top 5-8=+5
+    const SHIFT_LEGACY_REWARDS = [10, 7, 5, 4, 3]; // Active before 12/04/2026 Q001
+    const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Active starting 12/04/2026 Q001 (Top 1=+10, Top 2=+8, Top 3=+7, Top 4=+6, Top 5-8=+5)
+    const NEW_REWARDS_START_DATE = '12/04/2026';
     const NOTE_CONSIDERATION_CAP = 15.0;
 
     let currentPeriod = 'daily';
+    let newRewardsActive = false;
     let previousOrder = [];
     let serverShiftPoints = {};         // Persistent shift points from server settings
     let spentUltiPoints = {};           // Points spent on unleashing ultimates in current session
@@ -1509,14 +1512,33 @@
             const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
 
             const pot = computePotentialRankInfo(rankNum, item.availPts);
-            const rewardPts = SHIFT_RANK_REWARDS[rankNum - 1] || 5;
-            const shiftRewardPreview = `End-of-Shift Top ${rankNum} Bonus (On-Duty): +${rewardPts}⚡ Power`;
+            const activeRewards = newRewardsActive ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS;
+            const rewardPts = activeRewards[rankNum - 1] || 0;
 
-            const statusBadge = (isChamp && item.isOnDuty)
-                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;" title="${shiftRewardPreview}">⚡ #1 (+${rewardPts}⚡ SHIFT POWER)</div>`
-                : (item.isOnDuty
-                    ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${rewardPts}⚡ POWER)</div>`
-                    : `<div class="indicator-arrow indicator-neutral" title="Off duty — no processed or in-progress docs this shift">● RANK #${rankNum} (OFF DUTY)</div>`);
+            let shiftRewardPreview = '';
+            let statusBadge = '';
+            if (newRewardsActive) {
+                const effRewardPts = rewardPts || 5;
+                shiftRewardPreview = `End-of-Shift Top ${rankNum} Bonus (On-Duty): +${effRewardPts}⚡ Power`;
+                statusBadge = (isChamp && item.isOnDuty)
+                    ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;" title="${shiftRewardPreview}">⚡ #1 (+${effRewardPts}⚡ SHIFT POWER)</div>`
+                    : (item.isOnDuty
+                        ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${effRewardPts}⚡ POWER)</div>`
+                        : `<div class="indicator-arrow indicator-neutral" title="Off duty — no processed or in-progress docs this shift">● RANK #${rankNum} (OFF DUTY)</div>`);
+            } else {
+                shiftRewardPreview = (rankNum <= 5 && item.hasLiveDocs)
+                    ? `End-of-Shift Top ${rankNum} Bonus: +${rewardPts}⚡ Power`
+                    : `Rank #${rankNum}`;
+                if (isChamp && item.hasLiveDocs) {
+                    statusBadge = `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;" title="${shiftRewardPreview}">⚡ #1 (+${rewardPts}⚡ SHIFT POWER)</div>`;
+                } else if (rankNum <= 5 && item.hasLiveDocs) {
+                    statusBadge = `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${rewardPts}⚡ POWER)</div>`;
+                } else if (item.inProgressDocs > 0) {
+                    statusBadge = `<div class="indicator-arrow indicator-neutral" title="Currently processing docs — Top 1-8 On-Duty rewards activate at ${NEW_REWARDS_START_DATE} Q001">📋 ON DUTY</div>`;
+                } else {
+                    statusBadge = `<div class="indicator-arrow indicator-neutral">● RANK #${rankNum}</div>`;
+                }
+            }
 
             const notePill = item.noteSaved > 0
                 ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15.0m SLA">📝 Note Credit: -${item.noteSaved.toFixed(1)}m</span>`
@@ -1996,13 +2018,27 @@
             });
             const data = await res.json();
             const trucks = (data && data.trucks) ? data.trucks : [];
+            newRewardsActive = !!(data && data.newRewardsActive);
             if (data && data.shiftPoints) serverShiftPoints = data.shiftPoints;
             if (data && data.spentPoints) spentUltiPoints = data.spentPoints;
             const { list, totalCompletedDocs } = computeRankingsFromTrucks(trucks);
 
+            const awardBtn = document.getElementById('btnAwardShiftPts');
+            if (awardBtn) {
+                if (newRewardsActive) {
+                    awardBtn.textContent = '🏆 END SHIFT BONUS (TOP 1-8)';
+                    awardBtn.title = 'Award End-of-Shift Bonus Power for On-Duty Analysts (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)';
+                } else {
+                    awardBtn.textContent = '🏆 END SHIFT BONUS (TOP 1-5)';
+                    awardBtn.title = 'Current End-of-Shift Bonus (Top 1-5: +10, +7, +5, +4, +3). New Top 1-8 On-Duty Rewards (+10,+8,+7,+6,+5) activate automatically when Queue 1 starts on 12/04/2026.';
+                }
+            }
+
             const sumEl = document.getElementById('lbSummaryStats');
             if (sumEl) {
-                sumEl.innerHTML = `<span style="color:#38bdf8;font-weight:700;">Live Data (From 11/30/2026 Q001): ${totalCompletedDocs} Trucks Processed</span>`;
+                sumEl.innerHTML = newRewardsActive
+                    ? `<span style="color:#38bdf8;font-weight:700;">Live Data (From 11/30/2026 Q001): ${totalCompletedDocs} Trucks Processed</span>`
+                    : `<span style="color:#38bdf8;font-weight:700;">Live Data (From 11/30/2026 Q001): ${totalCompletedDocs} Trucks Processed</span> &bull; <span style="color:#fbbf24;">New Rewards (Top 1-8: +10/+8/+7/+6/+5 + On-Duty) activate at ${NEW_REWARDS_START_DATE} Q001</span>`;
             }
 
             const newOrder = list.map(x => x.name);
