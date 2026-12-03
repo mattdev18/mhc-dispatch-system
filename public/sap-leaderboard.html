@@ -893,8 +893,8 @@
                 <div style="font-size:12px; color:#cbd5e1;" id="lbSummaryStats"></div>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="sapanalyst" title="Award End-of-Shift Top 1-5 Power (+10, +7, +5, +4, +3)">
-                    🏆 END SHIFT BONUS (TOP 1-5)
+                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="sapanalyst" title="Award End-of-Shift Bonus Power for On-Duty Analysts (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)">
+                    🏆 END SHIFT BONUS (TOP 1-8)
                 </button>
                 <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
                     🔊 SFX: ON
@@ -961,7 +961,7 @@
     const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed
     const POINTS_PER_TRUCK = 1;         // +1 Point per truck processed
     const ULTI_COST_POINTS = 3;        // 3 ⚡ Power (Points) = 100% Ulti Gauge to Unleash Ultimate
-    const SHIFT_TOP5_REWARDS = [10, 7, 5, 4, 3]; // Top 1=+10, Top 2=+7, Top 3=+5, Top 4=+4, Top 5=+3
+    const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Top 1=+10, Top 2=+8, Top 3=+7, Top 4=+6, Top 5-8=+5
     const NOTE_CONSIDERATION_CAP = 15.0;
 
     let currentPeriod = 'daily';
@@ -1250,6 +1250,7 @@
                 rawDurations: [],
                 consideredDurations: [],
                 trucksClosed: 0,
+                inProgressDocs: 0,
                 notedCount: 0,
                 totalNoteSavedMins: 0
             };
@@ -1257,6 +1258,7 @@
 
         let totalCompletedDocs = 0;
         (trucks || []).forEach(t => {
+            if (t.status === 'Cancelled') return;
             const name = t.sap_analyst;
             if (!name || !stats[name]) return;
             if (t.sap_doc_start && t.sap_doc_end) {
@@ -1281,6 +1283,9 @@
                         totalCompletedDocs++;
                     }
                 }
+            } else {
+                // On-duty analyst currently handling or processing docs without sap_doc_end yet
+                stats[name].inProgressDocs++;
             }
         });
 
@@ -1290,6 +1295,7 @@
             const truckPts = item.trucksClosed * POINTS_PER_TRUCK; // +1 pt per actual truck processed
             const totalPts = truckPts + shiftPts;
             const availPts = Math.max(0, totalPts - spentPts);
+            const isOnDuty = item.trucksClosed > 0 || item.inProgressDocs > 0;
 
             if (item.consideredDurations.length === 0) {
                 return {
@@ -1308,6 +1314,8 @@
                     noteSaved: 0,
                     notedCount: 0,
                     trucksClosed: 0,
+                    inProgressDocs: item.inProgressDocs,
+                    isOnDuty,
                     hasLiveDocs: false
                 };
             }
@@ -1334,13 +1342,16 @@
                 noteSaved,
                 notedCount: item.notedCount,
                 trucksClosed: item.trucksClosed,
+                inProgressDocs: item.inProgressDocs,
+                isOnDuty,
                 hasLiveDocs: true
             };
         });
 
         // Sort strictly by real data:
         // 1. Analysts with processed trucks sorted by fastest Net Score ascending (tie-breaker: higher totalPts, then more trucksClosed)
-        // 2. Analysts with 0 trucks sorted by higher totalPts (from shift bonus), then roster order
+        // 2. On-duty analysts currently processing docs sorted by inProgressDocs descending, then higher totalPts
+        // 3. Off-duty analysts sorted by higher totalPts (from shift bonus), then roster order
         list.sort((a, b) => {
             if (a.hasLiveDocs && !b.hasLiveDocs) return -1;
             if (!a.hasLiveDocs && b.hasLiveDocs) return 1;
@@ -1349,6 +1360,9 @@
                 if (b.totalPts !== a.totalPts) return b.totalPts - a.totalPts;
                 return b.trucksClosed - a.trucksClosed;
             }
+            if (a.inProgressDocs > 0 && b.inProgressDocs === 0) return -1;
+            if (a.inProgressDocs === 0 && b.inProgressDocs > 0) return 1;
+            if (a.inProgressDocs !== b.inProgressDocs) return b.inProgressDocs - a.inProgressDocs;
             if (b.totalPts !== a.totalPts) return b.totalPts - a.totalPts;
             return a.orderIdx - b.orderIdx;
         });
@@ -1495,20 +1509,25 @@
             const speedColor = item.netScore === null ? '#64748b' : (item.netScore <= 15 ? '#4ade80' : (item.netScore <= 22 ? '#f59e0b' : '#ef4444'));
 
             const pot = computePotentialRankInfo(rankNum, item.availPts);
-            const shiftRewardPreview = rankNum <= 5 ? `End-of-Shift Top ${rankNum} Reward: +${SHIFT_TOP5_REWARDS[rankNum - 1]}⚡ Power` : '';
+            const rewardPts = SHIFT_RANK_REWARDS[rankNum - 1] || 5;
+            const shiftRewardPreview = `End-of-Shift Top ${rankNum} Bonus (On-Duty): +${rewardPts}⚡ Power`;
 
-            const statusBadge = isChamp
-                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;">⚡ #1 (+10⚡ SHIFT POWER)</div>`
-                : (rankNum <= 5
-                    ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${SHIFT_TOP5_REWARDS[rankNum - 1]}⚡ POWER)</div>`
-                    : `<div class="indicator-arrow indicator-down">▼ RANK #${rankNum}</div>`);
+            const statusBadge = (isChamp && item.isOnDuty)
+                ? `<div class="indicator-arrow indicator-up" style="background:#78350f; color:#fde68a; border-color:#fbbf24;" title="${shiftRewardPreview}">⚡ #1 (+${rewardPts}⚡ SHIFT POWER)</div>`
+                : (item.isOnDuty
+                    ? `<div class="indicator-arrow indicator-up" title="${shiftRewardPreview}">🏆 TOP ${rankNum} (+${rewardPts}⚡ POWER)</div>`
+                    : `<div class="indicator-arrow indicator-neutral" title="Off duty — no processed or in-progress docs this shift">● RANK #${rankNum} (OFF DUTY)</div>`);
 
             const notePill = item.noteSaved > 0
                 ? `<span class="mk-bonus-pill pill-note" title="${item.notedCount} truck(s) with valid delay remarks capped at 15.0m SLA">📝 Note Credit: -${item.noteSaved.toFixed(1)}m</span>`
                 : '';
 
             const shiftPill = item.shiftPts > 0
-                ? `<span class="mk-bonus-pill pill-shift" title="Earned End-of-Shift Top 1-5 Bonus Power">🏆 Shift Bonus: +${item.shiftPts}⚡ Power</span>`
+                ? `<span class="mk-bonus-pill pill-shift" title="Earned End-of-Shift Bonus Power (Top 1-8 On-Duty)">🏆 Shift Bonus: +${item.shiftPts}⚡ Power</span>`
+                : '';
+
+            const onDutyPill = item.inProgressDocs > 0
+                ? `<span class="mk-bonus-pill pill-shift" title="On duty and currently processing SAP documentation — eligible for End-of-Shift Bonus">📋 On Duty: Processing (${item.inProgressDocs})</span>`
                 : '';
 
             const reminderPill = (pot.canClimb && !isChamp)
@@ -1540,6 +1559,7 @@
                         </div>
                         <div class="mk-sub-meta">
                             <span><strong>${item.trucksClosed}</strong> trucks (<strong>+${item.truckPts}⚡ Power</strong>)</span>
+                            ${onDutyPill}
                             ${shiftPill}
                             ${notePill}
                         </div>
@@ -1813,7 +1833,7 @@
         if (!isAutoLiveOvertake && availPts < ULTI_COST_POINTS) {
             playDeniedSfx();
             const needed = ULTI_COST_POINTS - availPts;
-            alert(`🔒 Insufficient Power to Unleash Ultimate!\n\n${name} currently has ⚡ ${availPts} Power (Requires ⚡ ${ULTI_COST_POINTS} Power per Ultimate — Need +${needed}⚡ more Power).\n\nEarn power by processing trucks (+1⚡ Power/truck) or End-of-Shift Top 1–5 Bonus!`);
+            alert(`🔒 Insufficient Power to Unleash Ultimate!\n\n${name} currently has ⚡ ${availPts} Power (Requires ⚡ ${ULTI_COST_POINTS} Power per Ultimate — Need +${needed}⚡ more Power).\n\nEarn power by processing trucks (+1⚡ Power/truck) or End-of-Shift Bonus (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)!`);
             return;
         }
 
@@ -1904,8 +1924,12 @@
                 return;
             }
             const aw = (data.result && data.result.record && data.result.record.awarded) || [];
-            const summary = aw.map(a => `Top #${a.rank} ${a.name}: +${a.pointsAdded}⚡ Power (Total Shift Bonus: ${a.totalShiftPoints}⚡ Power)`).join('\n');
-            alert('🏆 END OF SHIFT POWER AWARDED!\n\n' + summary);
+            if (aw.length === 0) {
+                alert('No on-duty SAP Analysts with processed or in-progress docs found for this shift.');
+            } else {
+                const summary = aw.map(a => `Top #${a.rank} ${a.name} (${a.status || 'On Duty'}): +${a.pointsAdded}⚡ Power`).join('\n');
+                alert('🏆 END OF SHIFT BONUS POWER AWARDED!\n\n' + summary);
+            }
             await fetchLiveLeaderboard(true);
         } catch (err) {
             alert('Error awarding shift points: ' + err.message);
@@ -1916,7 +1940,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+1⚡ Power per truck) or award End-of-Shift Top 1–5 Power first.');
+            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+1⚡ Power per truck) or award End-of-Shift Top 1–8 On-Duty Power first.');
             return;
         }
         const aron = document.getElementById('mk-AronDetiquiz');
@@ -1931,7 +1955,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+1⚡ Power/truck) or End-of-Shift bonus first.');
+            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+1⚡ Power/truck) or End-of-Shift Top 1–8 On-Duty bonus first.');
             return;
         }
         ultimateRankUp(tiersWithPts[Math.floor(Math.random() * tiersWithPts.length)], false);
