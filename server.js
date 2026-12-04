@@ -605,6 +605,16 @@ app.post('/api/trucks/register', requirePermission('trucks:register'), async (re
         const { nextNum } = await getCycleQueueStats(effectiveCutoff);
         const queueCode = 'Q' + String(nextNum).padStart(3, '0');
 
+        const isManualResetActive = !!(resetCfg && resetCfg.value && resetCfg.value > cycleCutoff);
+        if (queueCode === 'Q001' && !isManualResetActive) {
+            // Automatic 3:00 PM new cycle Q001: automatically award End-of-Shift SAP Leaderboard bonus
+            // for the just-finished shift BEFORE inserting the new Q001 truck!
+            await awardShiftEndLeaderboardPoints('Automatic 3:00 PM Shift End (Before New Q001)', {
+                skipIfAlreadyAwarded: true,
+                disablePreviousFallback: true
+            });
+        }
+
         const now = new Date();
         const arrivalTime = getTimeString();
         const arrivalTimestamp = now.toISOString();
@@ -1266,7 +1276,7 @@ async function isNewPointsRewardsActive() {
     return !!q1;
 }
 
-async function getActiveShiftSapTrucks(effectiveCutoff, cycleToday) {
+async function getShiftSlicesForLeaderboard(effectiveCutoff, cycleToday) {
     const allCycleTrucks = await all(
         `SELECT id, queue, date, status, sap_analyst, sap_doc_start, sap_doc_end, remarks, arrival_timestamp, created_at
          FROM trucks
@@ -1278,26 +1288,44 @@ async function getActiveShiftSapTrucks(effectiveCutoff, cycleToday) {
         [effectiveCutoff, effectiveCutoff, cycleToday]
     );
 
-    let q1Index = -1;
-    for (let i = allCycleTrucks.length - 1; i >= 0; i--) {
+    const q1Indices = [];
+    for (let i = 0; i < allCycleTrucks.length; i++) {
         const q = String(allCycleTrucks[i].queue || '').trim().toUpperCase();
         if (q === 'Q001' || q === '1') {
-            q1Index = i;
-            break;
+            q1Indices.push(i);
         }
     }
 
+    const latestQ1Idx = q1Indices.length > 0 ? q1Indices[q1Indices.length - 1] : -1;
+    const prevQ1Idx = q1Indices.length >= 2 ? q1Indices[q1Indices.length - 2] : -1;
+
     let activeShiftSlice;
-    if (q1Index >= 0) {
-        const earlierInProgress = allCycleTrucks.slice(0, q1Index).filter(
+    if (latestQ1Idx >= 0) {
+        const earlierInProgress = allCycleTrucks.slice(0, latestQ1Idx).filter(
             t => t.sap_analyst && t.sap_doc_start && !t.sap_doc_end && t.status !== 'Departed' && t.status !== 'Cancelled'
         );
-        activeShiftSlice = earlierInProgress.concat(allCycleTrucks.slice(q1Index));
+        activeShiftSlice = earlierInProgress.concat(allCycleTrucks.slice(latestQ1Idx));
     } else {
         activeShiftSlice = allCycleTrucks;
     }
 
-    return activeShiftSlice.filter(t => t.sap_analyst && String(t.sap_analyst).trim().length > 0 && t.status !== 'Cancelled');
+    const hasValidSapAnalyst = t => t.sap_analyst && String(t.sap_analyst).trim().length > 0 && t.status !== 'Cancelled';
+    const currentRows = activeShiftSlice.filter(hasValidSapAnalyst);
+    const previousRows = prevQ1Idx >= 0
+        ? allCycleTrucks.slice(prevQ1Idx, latestQ1Idx).filter(hasValidSapAnalyst)
+        : [];
+
+    return {
+        currentAnchorId: latestQ1Idx >= 0 ? allCycleTrucks[latestQ1Idx].id : null,
+        currentRows,
+        previousAnchorId: prevQ1Idx >= 0 ? allCycleTrucks[prevQ1Idx].id : null,
+        previousRows
+    };
+}
+
+async function getActiveShiftSapTrucks(effectiveCutoff, cycleToday) {
+    const slices = await getShiftSlicesForLeaderboard(effectiveCutoff, cycleToday);
+    return slices.currentRows;
 }
 
 async function getSavedShiftPoints() {
@@ -1314,55 +1342,82 @@ async function getSavedShiftPoints() {
     return { scores: {}, spent: {}, history: [] };
 }
 
-async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence End of Shift') {
+function rankSapRows(rows, useNewRewards) {
+    const byAnalyst = {};
+    (rows || []).forEach(r => {
+        if (!byAnalyst[r.sap_analyst]) {
+            byAnalyst[r.sap_analyst] = { name: r.sap_analyst, effs: [], count: 0, inProgressCount: 0 };
+        }
+        if (r.sap_doc_start && r.sap_doc_end) {
+            const s = parseTimeStrToMinsServer(r.sap_doc_start);
+            const e = parseTimeStrToMinsServer(r.sap_doc_end);
+            if (s === null || e === null) return;
+            let diff = e - s;
+            if (diff < 0) diff += 1440;
+            if (diff < 0.1 || diff > 360) return;
+            const hasNote = r.remarks && String(r.remarks).trim().length >= 3;
+            const eff = (hasNote && diff > 15.0) ? 15.0 : diff;
+            byAnalyst[r.sap_analyst].effs.push(eff);
+            byAnalyst[r.sap_analyst].count++;
+        } else {
+            byAnalyst[r.sap_analyst].inProgressCount++;
+        }
+    });
+
+    return Object.values(byAnalyst)
+        .filter(a => useNewRewards ? (a.count > 0 || a.inProgressCount > 0) : a.count > 0)
+        .map(a => {
+            if (a.count > 0) {
+                const avg = a.effs.reduce((x, y) => x + y, 0) / a.effs.length;
+                const net = Math.max(1.0, avg - a.count * 0.3);
+                return { name: a.name, hasCompleted: true, netScore: Number(net.toFixed(1)), trucksClosed: a.count, inProgressCount: a.inProgressCount };
+            }
+            return { name: a.name, hasCompleted: false, netScore: null, trucksClosed: 0, inProgressCount: a.inProgressCount };
+        })
+        .sort((a, b) => {
+            if (a.hasCompleted && !b.hasCompleted) return -1;
+            if (!a.hasCompleted && b.hasCompleted) return 1;
+            if (a.hasCompleted && b.hasCompleted) {
+                return a.netScore - b.netScore || b.trucksClosed - a.trucksClosed || b.inProgressCount - a.inProgressCount;
+            }
+            return b.inProgressCount - a.inProgressCount;
+        });
+}
+
+async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence End of Shift', options = {}) {
     try {
         const { effectiveCutoff, cycleToday } = await getCurrentShiftCutoff();
-        const rows = await getActiveShiftSapTrucks(effectiveCutoff, cycleToday);
-        const byAnalyst = {};
-        (rows || []).forEach(r => {
-            if (!byAnalyst[r.sap_analyst]) {
-                byAnalyst[r.sap_analyst] = { name: r.sap_analyst, effs: [], count: 0, inProgressCount: 0 };
-            }
-            if (r.sap_doc_start && r.sap_doc_end) {
-                const s = parseTimeStrToMinsServer(r.sap_doc_start);
-                const e = parseTimeStrToMinsServer(r.sap_doc_end);
-                if (s === null || e === null) return;
-                let diff = e - s;
-                if (diff < 0) diff += 1440;
-                if (diff < 0.1 || diff > 360) return;
-                const hasNote = r.remarks && String(r.remarks).trim().length >= 3;
-                const eff = (hasNote && diff > 15.0) ? 15.0 : diff;
-                byAnalyst[r.sap_analyst].effs.push(eff);
-                byAnalyst[r.sap_analyst].count++;
-            } else {
-                byAnalyst[r.sap_analyst].inProgressCount++;
-            }
-        });
-
+        const slices = await getShiftSlicesForLeaderboard(effectiveCutoff, cycleToday);
         const useNewRewards = await isNewPointsRewardsActive();
         const rewardTable = useNewRewards ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS;
 
-        const ranked = Object.values(byAnalyst)
-            .filter(a => useNewRewards ? (a.count > 0 || a.inProgressCount > 0) : a.count > 0)
-            .map(a => {
-                if (a.count > 0) {
-                    const avg = a.effs.reduce((x, y) => x + y, 0) / a.effs.length;
-                    const net = Math.max(1.0, avg - a.count * 0.3);
-                    return { name: a.name, hasCompleted: true, netScore: Number(net.toFixed(1)), trucksClosed: a.count, inProgressCount: a.inProgressCount };
-                }
-                return { name: a.name, hasCompleted: false, netScore: null, trucksClosed: 0, inProgressCount: a.inProgressCount };
-            })
-            .sort((a, b) => {
-                if (a.hasCompleted && !b.hasCompleted) return -1;
-                if (!a.hasCompleted && b.hasCompleted) return 1;
-                if (a.hasCompleted && b.hasCompleted) {
-                    return a.netScore - b.netScore || b.trucksClosed - a.trucksClosed || b.inProgressCount - a.inProgressCount;
-                }
-                return b.inProgressCount - a.inProgressCount;
-            });
-
         const state = await getSavedShiftPoints();
         if (!Array.isArray(state.history)) state.history = [];
+
+        let ranked = rankSapRows(slices.currentRows, useNewRewards);
+        let targetAnchorId = slices.currentAnchorId;
+        let usedPreviousShift = false;
+
+        if (options.skipIfAlreadyAwarded && targetAnchorId && state.lastAwardedQ1Id === targetAnchorId) {
+            return { state, record: null, skipped: true, message: 'Shift was already finalized and awarded.' };
+        }
+
+        if (ranked.length === 0 && !options.disablePreviousFallback && slices.previousRows.length > 0 && slices.previousAnchorId && state.lastAwardedQ1Id !== slices.previousAnchorId) {
+            ranked = rankSapRows(slices.previousRows, useNewRewards);
+            targetAnchorId = slices.previousAnchorId;
+            usedPreviousShift = true;
+        }
+
+        // Never wipe saved shift points if the current shift has no completed/on-duty docs yet
+        if (ranked.length === 0) {
+            return {
+                state,
+                record: null,
+                skipped: true,
+                message: 'No completed or on-duty SAP docs found for the active shift yet. Existing shift points were preserved.'
+            };
+        }
+
         const previousScores = { ...(state.scores || {}) };
         const previousSpent = { ...(state.spent || {}) };
 
@@ -1389,11 +1444,14 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
 
         state.scores = freshScores;
         state.spent = {};
+        if (targetAnchorId) state.lastAwardedQ1Id = targetAnchorId;
 
         const record = {
             at: new Date().toISOString(),
-            reason: triggerReason,
+            reason: usedPreviousShift ? `${triggerReason} (Previous Completed Shift)` : triggerReason,
             newRewardsActive: useNewRewards,
+            anchorQ1Id: targetAnchorId,
+            usedPreviousShift,
             previousScores,
             previousSpent,
             awarded
@@ -1409,7 +1467,7 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
         sapLeaderboardCache.daily = null;
         sapLeaderboardCache.weekly = null;
         io.emit('sap_shift_points_awarded', { record, scores: state.scores });
-        return { state, record };
+        return { state, record, skipped: false };
     } catch (err) {
         console.error('awardShiftEndLeaderboardPoints error:', err);
         return null;
@@ -1468,6 +1526,7 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
             cycleDate: cycleToday,
             effectiveCutoff,
             newRewardsActive,
+            autoAwardOn3pmReset: true,
             newRewardsStartDate: NEW_REWARDS_START_DATE,
             activeShiftRewards: newRewardsActive ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS,
             trucks: rows,
@@ -1575,6 +1634,7 @@ app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req
         }
 
         const removed = state.history.shift();
+        state.lastAwardedQ1Id = (state.history[0] && state.history[0].anchorQ1Id) ? state.history[0].anchorQ1Id : null;
         if (removed && removed.previousScores) {
             state.scores = { ...removed.previousScores };
             state.spent = { ...(removed.previousSpent || {}) };

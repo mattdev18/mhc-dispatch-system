@@ -1945,6 +1945,11 @@
                 alert(data.error || 'Could not award shift points.');
                 return;
             }
+            if (data.result && data.result.skipped) {
+                alert('ℹ️ ' + (data.result.message || 'No completed or on-duty SAP docs in the current shift yet. Existing shift points were preserved.'));
+                await fetchLiveLeaderboard(true);
+                return;
+            }
             const aw = (data.result && data.result.record && data.result.record.awarded) || [];
             if (aw.length === 0) {
                 alert('No on-duty SAP Analysts with processed or in-progress docs found for this shift.');
