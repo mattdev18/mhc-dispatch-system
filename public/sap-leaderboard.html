@@ -1059,10 +1059,13 @@
             fallbackOpts: { pitch: 0.2, rate: 0.88 }
         },
         raiden: {
+            urls: ['/audio/raiden-thunder.mp3', '/audio/raiden-wins.mp3'],
             audios: [
                 createPreloadedAudio('/audio/raiden-thunder.mp3'),
                 createPreloadedAudio('/audio/raiden-wins.mp3')
             ],
+            gapless: true,
+            nextStartAtSec: 3.5,
             fallbackText: 'Thunder Take You!',
             fallbackOpts: { pitch: 0.6, rate: 1.25 }
         },
@@ -1082,6 +1085,7 @@
     const decodedSfxCache = new Map();
     let activeCustomWebNodes = [];
     let customSfxRunId = 0;
+    let customSfxFallbackTimer = null;
 
     // Pre-warm raw audio bytes for 0ms gapless playback on first click
     Object.values(CUSTOM_SFX_PLAYERS).forEach((entry) => {
@@ -1147,23 +1151,46 @@
         let cursor = ctx.currentTime + 0.01;
         buffers.forEach((buf, idx) => {
             const bounds = trimAudioBufferBounds(buf, 0.004);
-            const offset = idx === 0 ? 0 : bounds.startSec;
-            const endSec = idx < buffers.length - 1 ? bounds.endSec : buf.duration;
-            const dur = Math.max(0.01, endSec - offset);
             const src = ctx.createBufferSource();
             src.buffer = buf;
-            src.connect(ctx.destination);
-            src.onended = () => {
-                activeCustomWebNodes = activeCustomWebNodes.filter(n => n !== src);
-            };
-            activeCustomWebNodes.push(src);
-            src.start(cursor, offset, dur);
-            cursor += dur;
+
+            if (idx === 0 && typeof entry.nextStartAtSec === 'number' && buffers.length > 1) {
+                const offset = bounds.startSec;
+                const nextDelay = Math.min(entry.nextStartAtSec, Math.max(0.1, bounds.endSec - offset));
+                const playDur = Math.min(buf.duration - offset, nextDelay + 0.85);
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(1.0, cursor);
+                g.gain.setValueAtTime(1.0, cursor + nextDelay);
+                g.gain.linearRampToValueAtTime(0.001, cursor + nextDelay + 0.8);
+                src.connect(g);
+                g.connect(ctx.destination);
+                src.onended = () => {
+                    activeCustomWebNodes = activeCustomWebNodes.filter(n => n !== src);
+                };
+                activeCustomWebNodes.push(src);
+                src.start(cursor, offset, Math.max(0.05, playDur));
+                cursor += nextDelay;
+            } else {
+                const offset = (idx === 0 && !entry.nextStartAtSec) ? 0 : bounds.startSec;
+                const endSec = idx < buffers.length - 1 ? bounds.endSec : buf.duration;
+                const dur = Math.max(0.01, endSec - offset);
+                src.connect(ctx.destination);
+                src.onended = () => {
+                    activeCustomWebNodes = activeCustomWebNodes.filter(n => n !== src);
+                };
+                activeCustomWebNodes.push(src);
+                src.start(cursor, offset, dur);
+                cursor += dur;
+            }
         });
     }
 
     function stopAllCustomSfx() {
         customSfxRunId++;
+        if (customSfxFallbackTimer) {
+            clearTimeout(customSfxFallbackTimer);
+            customSfxFallbackTimer = null;
+        }
         activeCustomWebNodes.forEach((src) => {
             try {
                 src.onended = null;
@@ -1194,7 +1221,13 @@
             const clip = entry.audios[idx];
             try {
                 clip.currentTime = 0;
-                if (idx + 1 < entry.audios.length) {
+                if (idx === 0 && typeof entry.nextStartAtSec === 'number' && entry.audios.length > 1) {
+                    clip.onended = null;
+                    customSfxFallbackTimer = setTimeout(() => {
+                        customSfxFallbackTimer = null;
+                        playHtmlAudioClip(1);
+                    }, entry.nextStartAtSec * 1000);
+                } else if (idx + 1 < entry.audios.length) {
                     clip.onended = () => {
                         clip.onended = null;
                         playHtmlAudioClip(idx + 1);
