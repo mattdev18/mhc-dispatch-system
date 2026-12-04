@@ -1078,6 +1078,11 @@
             gapless: true,
             fallbackText: 'Sub-Zero wins!',
             fallbackOpts: { pitch: 0.35, rate: 0.95 }
+        },
+        johnnycage: {
+            audios: [createPreloadedAudio('/audio/johnnycage-ulti.m4a')],
+            fallbackText: 'Johnny Cage wins!',
+            fallbackOpts: { pitch: 0.45, rate: 1.0 }
         }
     };
 
@@ -1327,17 +1332,6 @@
                 osc.connect(g); g.connect(ctx.destination);
                 osc.start(t); osc.stop(t + 0.25);
             }
-        } else if (key === 'johnnycage') {
-            // Johnny Cage Shadow Kick: Classic MK Phase-Filtered Green Shadow Whoosh
-            const osc = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(190, now);
-            osc.frequency.exponentialRampToValueAtTime(1180, now + 0.34);
-            g.gain.setValueAtTime(0.26, now);
-            g.gain.exponentialRampToValueAtTime(0.005, now + 0.36);
-            osc.connect(g); g.connect(ctx.destination);
-            osc.start(now); osc.stop(now + 0.36);
         }
     }
 

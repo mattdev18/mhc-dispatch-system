@@ -99,7 +99,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
-        } else if (/\.(png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg)$/i.test(filePath)) {
+        } else if (/\.(png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|m4a)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
         }
     }
