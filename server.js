@@ -608,11 +608,8 @@ app.post('/api/trucks/register', requirePermission('trucks:register'), async (re
         const isManualResetActive = !!(resetCfg && resetCfg.value && resetCfg.value > cycleCutoff);
         if (queueCode === 'Q001' && !isManualResetActive) {
             // Automatic 3:00 PM new cycle Q001: automatically award End-of-Shift SAP Leaderboard bonus
-            // for the just-finished shift BEFORE inserting the new Q001 truck!
-            await awardShiftEndLeaderboardPoints('Automatic 3:00 PM Shift End (Before New Q001)', {
-                skipIfAlreadyAwarded: true,
-                disablePreviousFallback: true
-            });
+            // for the completed 3:00 PM -> 3:00 PM Dispatcher Queue cycle!
+            await checkAndAutoAwardCompleted3pmShift();
         }
 
         const now = new Date();
@@ -1240,6 +1237,7 @@ const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0
 const SHIFT_LEGACY_REWARDS = [10, 7, 5, 4, 3]; // Active before 2026-12-04 Q001 (Top 1-5, completed docs only)
 const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Active starting 2026-12-04 Q001 (Top 1-8, including on-duty processing docs)
 const NEW_REWARDS_START_DATE = '2026-12-04';
+const AUTO_3PM_CYCLE_START_DATE = '2026-12-04';
 const SAP_POINTS_EPOCH_Key = 'sap_shift_points_v2_20261130'; // Fresh points storage starting 11/30/2026 Queue 1
 
 function parseTimeStrToMinsServer(str) {
@@ -1276,56 +1274,39 @@ async function isNewPointsRewardsActive() {
     return !!q1;
 }
 
-async function getShiftSlicesForLeaderboard(effectiveCutoff, cycleToday) {
-    const allCycleTrucks = await all(
+// Strict 3:00 PM -> 3:00 PM Dispatcher Queue cycle rows for live Daily Ranking
+async function getActiveShiftSapTrucks(effectiveCutoff, cycleToday) {
+    const rows = await all(
         `SELECT id, queue, date, status, sap_analyst, sap_doc_start, sap_doc_end, remarks, arrival_timestamp, created_at
          FROM trucks
-         WHERE (arrival_timestamp >= ? OR created_at >= ?)
-            OR date >= '2026-11-30'
-            OR date = ?
-            OR (sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NULL AND status NOT IN ('Departed', 'Cancelled'))
+         WHERE (
+             arrival_timestamp >= ?
+             OR (arrival_timestamp IS NULL AND created_at >= ?)
+             OR (sap_analyst IS NOT NULL AND sap_doc_start IS NOT NULL AND sap_doc_end IS NULL AND status NOT IN ('Departed', 'Cancelled'))
+         )
+           AND sap_analyst IS NOT NULL
+           AND (status IS NULL OR status != 'Cancelled')
          ORDER BY id ASC`,
-        [effectiveCutoff, effectiveCutoff, cycleToday]
+        [effectiveCutoff, effectiveCutoff]
     );
-
-    const q1Indices = [];
-    for (let i = 0; i < allCycleTrucks.length; i++) {
-        const q = String(allCycleTrucks[i].queue || '').trim().toUpperCase();
-        if (q === 'Q001' || q === '1') {
-            q1Indices.push(i);
-        }
-    }
-
-    const latestQ1Idx = q1Indices.length > 0 ? q1Indices[q1Indices.length - 1] : -1;
-    const prevQ1Idx = q1Indices.length >= 2 ? q1Indices[q1Indices.length - 2] : -1;
-
-    let activeShiftSlice;
-    if (latestQ1Idx >= 0) {
-        const earlierInProgress = allCycleTrucks.slice(0, latestQ1Idx).filter(
-            t => t.sap_analyst && t.sap_doc_start && !t.sap_doc_end && t.status !== 'Departed' && t.status !== 'Cancelled'
-        );
-        activeShiftSlice = earlierInProgress.concat(allCycleTrucks.slice(latestQ1Idx));
-    } else {
-        activeShiftSlice = allCycleTrucks;
-    }
-
-    const hasValidSapAnalyst = t => t.sap_analyst && String(t.sap_analyst).trim().length > 0 && t.status !== 'Cancelled';
-    const currentRows = activeShiftSlice.filter(hasValidSapAnalyst);
-    const previousRows = prevQ1Idx >= 0
-        ? allCycleTrucks.slice(prevQ1Idx, latestQ1Idx).filter(hasValidSapAnalyst)
-        : [];
-
-    return {
-        currentAnchorId: latestQ1Idx >= 0 ? allCycleTrucks[latestQ1Idx].id : null,
-        currentRows,
-        previousAnchorId: prevQ1Idx >= 0 ? allCycleTrucks[prevQ1Idx].id : null,
-        previousRows
-    };
+    return rows.filter(t => t.sap_analyst && String(t.sap_analyst).trim().length > 0);
 }
 
-async function getActiveShiftSapTrucks(effectiveCutoff, cycleToday) {
-    const slices = await getShiftSlicesForLeaderboard(effectiveCutoff, cycleToday);
-    return slices.currentRows;
+// Strict [startIso, endIso) 3:00 PM -> 3:00 PM Dispatcher Queue window query for automatic End-of-Shift bonus
+async function getCycleWindowSapTrucks(startIso, endIso) {
+    const rows = await all(
+        `SELECT id, queue, date, status, sap_analyst, sap_doc_start, sap_doc_end, remarks, arrival_timestamp, created_at
+         FROM trucks
+         WHERE (
+             (arrival_timestamp >= ? AND arrival_timestamp < ?)
+             OR (arrival_timestamp IS NULL AND created_at >= ? AND created_at < ?)
+         )
+           AND sap_analyst IS NOT NULL
+           AND (status IS NULL OR status != 'Cancelled')
+         ORDER BY id ASC`,
+        [startIso, endIso, startIso, endIso]
+    );
+    return rows.filter(t => t.sap_analyst && String(t.sap_analyst).trim().length > 0);
 }
 
 async function getSavedShiftPoints() {
@@ -1387,43 +1368,40 @@ function rankSapRows(rows, useNewRewards) {
 async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence End of Shift', options = {}) {
     try {
         const { effectiveCutoff, cycleToday } = await getCurrentShiftCutoff();
-        const slices = await getShiftSlicesForLeaderboard(effectiveCutoff, cycleToday);
+        const rows = Array.isArray(options.rowsOverride)
+            ? options.rowsOverride
+            : await getActiveShiftSapTrucks(effectiveCutoff, cycleToday);
         const useNewRewards = await isNewPointsRewardsActive();
         const rewardTable = useNewRewards ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS;
 
         const state = await getSavedShiftPoints();
         if (!Array.isArray(state.history)) state.history = [];
 
-        let ranked = rankSapRows(slices.currentRows, useNewRewards);
-        let targetAnchorId = slices.currentAnchorId;
-        let usedPreviousShift = false;
+        const ranked = rankSapRows(rows, useNewRewards);
 
-        if (options.skipIfAlreadyAwarded && targetAnchorId && state.lastAwardedQ1Id === targetAnchorId) {
-            return { state, record: null, skipped: true, message: 'Shift was already finalized and awarded.' };
-        }
-
-        if (ranked.length === 0 && !options.disablePreviousFallback && slices.previousRows.length > 0 && slices.previousAnchorId && state.lastAwardedQ1Id !== slices.previousAnchorId) {
-            ranked = rankSapRows(slices.previousRows, useNewRewards);
-            targetAnchorId = slices.previousAnchorId;
-            usedPreviousShift = true;
-        }
-
-        // Never wipe saved shift points if the current shift has no completed/on-duty docs yet
+        // Never wipe saved shift points if the shift window has no completed/on-duty docs yet
         if (ranked.length === 0) {
+            if (options.cycleDate && state.lastAwardedCycleDate !== options.cycleDate) {
+                state.lastAwardedCycleDate = options.cycleDate;
+                await run(
+                    `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+                    [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
+                );
+            }
             return {
                 state,
                 record: null,
                 skipped: true,
-                message: 'No completed or on-duty SAP docs found for the active shift yet. Existing shift points were preserved.'
+                message: 'No completed or on-duty SAP docs found for the active shift window. Existing shift points were preserved.'
             };
         }
 
         const previousScores = { ...(state.scores || {}) };
         const previousSpent = { ...(state.spent || {}) };
 
-        // At End of Shift (Queue Reset):
+        // At End of Shift (3:00 PM Automatic Cycle or Admin Queue Reset):
         // Old accumulated shift power & spent power from the finished shift expire (reset to 0),
-        // and only the newly awarded End-of-Shift Power carries into the new shift!
+        // and only the newly awarded Top 1-8 End-of-Shift Power carries into the new shift!
         const freshScores = {};
         const awarded = [];
         ranked.slice(0, rewardTable.length).forEach((item, idx) => {
@@ -1444,14 +1422,13 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
 
         state.scores = freshScores;
         state.spent = {};
-        if (targetAnchorId) state.lastAwardedQ1Id = targetAnchorId;
+        if (options.cycleDate) state.lastAwardedCycleDate = options.cycleDate;
 
         const record = {
             at: new Date().toISOString(),
-            reason: usedPreviousShift ? `${triggerReason} (Previous Completed Shift)` : triggerReason,
+            reason: triggerReason,
             newRewardsActive: useNewRewards,
-            anchorQ1Id: targetAnchorId,
-            usedPreviousShift,
+            cycleDate: options.cycleDate || cycleToday,
             previousScores,
             previousSpent,
             awarded
@@ -1474,12 +1451,61 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
     }
 }
 
+let auto3pmAwardInFlight = false;
+let lastCheckedAuto3pmCycleDate = null;
+
+async function checkAndAutoAwardCompleted3pmShift() {
+    const currentCycleDate = getTodayString(15);
+    if (lastCheckedAuto3pmCycleDate === currentCycleDate) return { ran: false };
+    if (auto3pmAwardInFlight) return { ran: false };
+    auto3pmAwardInFlight = true;
+    try {
+        const currentCutoffIso = new Date(`${currentCycleDate}T15:00:00+08:00`).toISOString();
+        const prevStartMs = new Date(currentCutoffIso).getTime() - 24 * 60 * 60 * 1000;
+        const prevStartIso = new Date(prevStartMs).toISOString();
+        const prevCycleDate = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(new Date(prevStartMs));
+
+        if (prevCycleDate < AUTO_3PM_CYCLE_START_DATE) {
+            lastCheckedAuto3pmCycleDate = currentCycleDate;
+            return { ran: false };
+        }
+
+        const state = await getSavedShiftPoints();
+        if (state.lastAwardedCycleDate === prevCycleDate) {
+            lastCheckedAuto3pmCycleDate = currentCycleDate;
+            return { ran: false };
+        }
+
+        const windowRows = await getCycleWindowSapTrucks(prevStartIso, currentCutoffIso);
+        const result = await awardShiftEndLeaderboardPoints(
+            `Automatic 3:00 PM End of Shift (${prevCycleDate} 3:00 PM – ${currentCycleDate} 3:00 PM)`,
+            { rowsOverride: windowRows, cycleDate: prevCycleDate }
+        );
+        lastCheckedAuto3pmCycleDate = currentCycleDate;
+        return { ran: true, prevCycleDate, result };
+    } catch (err) {
+        console.error('checkAndAutoAwardCompleted3pmShift error:', err);
+        return { ran: false, error: err.message };
+    } finally {
+        auto3pmAwardInFlight = false;
+    }
+}
+
 app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
     try {
         const isSapUser = req.user.role === 'sapanalyst' || String(req.user.username || '').toLowerCase() === 'sapanalyst';
         if (!isSapUser) {
             return res.status(403).json({ success: false, error: 'Access Denied: SAP Analyst (sapanalyst) user ID only.' });
         }
+
+        // Automatically process finished 3:00 PM -> 3:00 PM Dispatcher Queue cycle if 3:00 PM just passed
+        await checkAndAutoAwardCompleted3pmShift();
+
         const period = req.query.period === 'weekly' ? 'weekly' : 'daily';
         const now = Date.now();
         const cacheKey = period;
@@ -1527,6 +1553,8 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
             effectiveCutoff,
             newRewardsActive,
             autoAwardOn3pmReset: true,
+            manualEndShiftDisabled: true,
+            lastAwardedCycleDate: shiftPointsState.lastAwardedCycleDate || null,
             newRewardsStartDate: NEW_REWARDS_START_DATE,
             activeShiftRewards: newRewardsActive ? SHIFT_RANK_REWARDS : SHIFT_LEGACY_REWARDS,
             trucks: rows,
@@ -1595,18 +1623,12 @@ app.post('/api/sap-leaderboard/reset-points', requireAuth, async (req, res) => {
     }
 });
 
-// API: Award End-of-Shift Top 1-8 On-Duty Points Manually or on Shift Close (SAP Analyst Only)
+// API: Manual End-of-Shift button disabled — Top 1-8 bonus awards automatically at 3:00 PM based on Dispatcher Queue cycle
 app.post('/api/sap-leaderboard/end-shift', requireAuth, async (req, res) => {
-    try {
-        const isSapUser = req.user.role === 'sapanalyst' || String(req.user.username || '').toLowerCase() === 'sapanalyst';
-        if (!isSapUser) {
-            return res.status(403).json({ success: false, error: 'Access Denied: Only SAP Analyst (sapanalyst) can finalize Shift End Power.' });
-        }
-        const result = await awardShiftEndLeaderboardPoints('SAP Analyst Finalized End of Shift');
-        res.json({ success: true, result });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+    return res.status(403).json({
+        success: false,
+        error: 'Manual End-of-Shift bonus is disabled. Top 1–8 End-of-Shift bonus is now awarded automatically at 3:00 PM based on the 3:00 PM – 3:00 PM Dispatcher Queue cycle.'
+    });
 });
 
 // API: Restore Previous Shift Points & Ranking from History (Admin or SAP Analyst Only)
@@ -1619,7 +1641,7 @@ app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req
             return res.status(403).json({ success: false, error: 'Access Denied: Admin or SAP Analyst only.' });
         }
 
-        const { expectedAt } = req.body || {};
+        const { expectedAt, resetSpent, stampCycleDate } = req.body || {};
         const state = await getSavedShiftPoints();
         if (!Array.isArray(state.history) || state.history.length === 0) {
             return res.status(400).json({ success: false, error: 'No shift award history to restore from.' });
@@ -1637,7 +1659,7 @@ app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req
         state.lastAwardedQ1Id = (state.history[0] && state.history[0].anchorQ1Id) ? state.history[0].anchorQ1Id : null;
         if (removed && removed.previousScores) {
             state.scores = { ...removed.previousScores };
-            state.spent = { ...(removed.previousSpent || {}) };
+            state.spent = resetSpent === true ? {} : { ...(removed.previousSpent || {}) };
         } else if (state.history.length > 0 && Array.isArray(state.history[0].awarded)) {
             const restoredScores = {};
             state.history[0].awarded.forEach(a => {
@@ -1648,6 +1670,10 @@ app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req
         } else {
             state.scores = {};
             state.spent = {};
+        }
+        if (stampCycleDate) {
+            state.lastAwardedCycleDate = String(stampCycleDate);
+            lastCheckedAuto3pmCycleDate = null;
         }
 
         await run(
@@ -1802,6 +1828,8 @@ io.on('connection', (socket) => {
 
 // Start Server
 initDB().then(() => {
+    setTimeout(() => { checkAndAutoAwardCompleted3pmShift().catch(() => {}); }, 5000);
+    setInterval(() => { checkAndAutoAwardCompleted3pmShift().catch(() => {}); }, 60000);
     server.listen(PORT, '0.0.0.0', () => {
         console.log(`====================================================`);
         console.log(`MAY HARVEST CORPORATION - DISPATCH QUEUING SYSTEM`);

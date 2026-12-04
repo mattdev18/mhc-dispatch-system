@@ -893,9 +893,6 @@
                 <div style="font-size:12px; color:#cbd5e1;" id="lbSummaryStats"></div>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <button type="button" class="lb-action-btn" style="background:#d97706; color:#fff;" id="btnAwardShiftPts" onclick="window.awardEndShiftPoints && window.awardEndShiftPoints()" data-roles="sapanalyst" title="Current End-of-Shift Bonus (Top 1-5: +10, +7, +5, +4, +3). New Top 1-8 On-Duty Rewards (+10,+8,+7,+6,+5) activate automatically when Queue 1 starts on 12/04/2026.">
-                    🏆 END SHIFT BONUS (TOP 1-5)
-                </button>
                 <button type="button" class="lb-action-btn" style="background:#0f766e; color:#fff;" id="btnMkSfx" onclick="window.toggleMkSfx && window.toggleMkSfx()">
                     🔊 SFX: ON
                 </button>
@@ -2079,44 +2076,11 @@
         await ultimateRankUp(tier, false);
     };
 
-    window.awardEndShiftPoints = async function () {
-        if (busy) return;
-        try {
-            const token = (typeof getAuthToken === 'function')
-                ? getAuthToken()
-                : (localStorage.getItem('mhc_auth_token') || sessionStorage.getItem('mhc_auth_token'));
-            const res = await fetch('/api/sap-leaderboard/end-shift', {
-                method: 'POST',
-                headers: token ? { 'Authorization': 'Bearer ' + token } : {}
-            });
-            const data = await res.json();
-            if (!data.success) {
-                alert(data.error || 'Could not award shift points.');
-                return;
-            }
-            if (data.result && data.result.skipped) {
-                alert('ℹ️ ' + (data.result.message || 'No completed or on-duty SAP docs in the current shift yet. Existing shift points were preserved.'));
-                await fetchLiveLeaderboard(true);
-                return;
-            }
-            const aw = (data.result && data.result.record && data.result.record.awarded) || [];
-            if (aw.length === 0) {
-                alert('No on-duty SAP Analysts with processed or in-progress docs found for this shift.');
-            } else {
-                const summary = aw.map(a => `Top #${a.rank} ${a.name} (${a.status || 'On Duty'}): +${a.pointsAdded}⚡ Power`).join('\n');
-                alert('🏆 END OF SHIFT BONUS POWER AWARDED!\n\n' + summary);
-            }
-            await fetchLiveLeaderboard(true);
-        } catch (err) {
-            alert('Error awarding shift points: ' + err.message);
-        }
-    };
-
     window.ascendMKTower = function () {
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+1⚡ Power per truck) or award End-of-Shift Top 1–8 On-Duty Power first.');
+            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+1⚡ Power per truck) or wait for the automatic 3:00 PM End-of-Shift Top 1–8 bonus.');
             return;
         }
         const aron = document.getElementById('mk-AronDetiquiz');
@@ -2131,7 +2095,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+1⚡ Power/truck) or End-of-Shift Top 1–8 On-Duty bonus first.');
+            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+1⚡ Power/truck) or via the automatic 3:00 PM End-of-Shift Top 1–8 bonus.');
             return;
         }
         ultimateRankUp(tiersWithPts[Math.floor(Math.random() * tiersWithPts.length)], false);
@@ -2178,22 +2142,13 @@
             if (data && data.spentPoints) spentUltiPoints = data.spentPoints;
             const { list, totalCompletedDocs } = computeRankingsFromTrucks(trucks);
 
-            const awardBtn = document.getElementById('btnAwardShiftPts');
-            if (awardBtn) {
-                if (newRewardsActive) {
-                    awardBtn.textContent = '🏆 END SHIFT BONUS (TOP 1-8)';
-                    awardBtn.title = 'Award End-of-Shift Bonus Power for On-Duty Analysts (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)';
-                } else {
-                    awardBtn.textContent = '🏆 END SHIFT BONUS (TOP 1-5)';
-                    awardBtn.title = 'Current End-of-Shift Bonus (Top 1-5: +10, +7, +5, +4, +3). New Top 1-8 On-Duty Rewards (+10,+8,+7,+6,+5) activate automatically when Queue 1 starts on 12/04/2026.';
-                }
-            }
-
             const sumEl = document.getElementById('lbSummaryStats');
             if (sumEl) {
-                sumEl.innerHTML = newRewardsActive
-                    ? `<span style="color:#38bdf8;font-weight:700;">Live Data (From 11/30/2026 Q001): ${totalCompletedDocs} Trucks Processed</span>`
-                    : `<span style="color:#38bdf8;font-weight:700;">Live Data (From 11/30/2026 Q001): ${totalCompletedDocs} Trucks Processed</span> &bull; <span style="color:#fbbf24;">New Rewards (Top 1-8: +10/+8/+7/+6/+5 + On-Duty) activate at ${NEW_REWARDS_START_DATE} Q001</span>`;
+                if (currentPeriod === 'weekly') {
+                    sumEl.innerHTML = `<span style="color:#38bdf8;font-weight:700;">Weekly Ranking (7 Days): ${totalCompletedDocs} Trucks Processed</span>`;
+                } else {
+                    sumEl.innerHTML = `<span style="color:#38bdf8;font-weight:700;">Live Cycle (3:00 PM – 3:00 PM): ${totalCompletedDocs} Trucks Processed</span> &bull; <span style="color:#fbbf24;">Auto Top 1–8 Bonus at 3:00 PM</span>`;
+                }
             }
 
             const newOrder = list.map(x => x.name);
