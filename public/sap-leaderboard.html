@@ -1041,7 +1041,12 @@
 
     const CUSTOM_SFX_PLAYERS = {
         scorpion: {
-            audios: [createPreloadedAudio('/audio/scorpion-get-over-here.mp3')],
+            urls: ['/audio/scorpion-get-over-here.mp3', '/audio/scorpion-wins.mp3'],
+            audios: [
+                createPreloadedAudio('/audio/scorpion-get-over-here.mp3'),
+                createPreloadedAudio('/audio/scorpion-wins.mp3')
+            ],
+            gapless: true,
             fallbackText: 'Get over here!',
             fallbackOpts: { pitch: 0.45, rate: 1.15 }
         },
