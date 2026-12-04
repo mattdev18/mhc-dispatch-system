@@ -1034,33 +1034,75 @@
         }
     }
 
-    // Custom character MP3 players (preloaded & cached 30 days)
+    // Custom character MP3 players (preloaded & cached 30 days, supports chained clips)
+    function createPreloadedAudio(src) {
+        return Object.assign(new Audio(src), { preload: 'auto', volume: 1.0 });
+    }
+
     const CUSTOM_SFX_PLAYERS = {
         scorpion: {
-            audio: Object.assign(new Audio('/audio/scorpion-get-over-here.mp3'), { preload: 'auto', volume: 1.0 }),
+            audios: [createPreloadedAudio('/audio/scorpion-get-over-here.mp3')],
             fallbackText: 'Get over here!',
             fallbackOpts: { pitch: 0.45, rate: 1.15 }
         },
         shaokahn: {
-            audio: Object.assign(new Audio('/audio/shaokahn-you-suck.mp3'), { preload: 'auto', volume: 1.0 }),
+            audios: [
+                createPreloadedAudio('/audio/shaokahn-you-suck.mp3'),
+                createPreloadedAudio('/audio/shaokahn-wins.mp3')
+            ],
             fallbackText: 'Feel the wrath of Shao Kahn!',
             fallbackOpts: { pitch: 0.2, rate: 0.88 }
         }
     };
 
+    let customSfxRunId = 0;
+
+    function stopAllCustomSfx() {
+        customSfxRunId++;
+        Object.values(CUSTOM_SFX_PLAYERS).forEach(({ audios }) => {
+            audios.forEach((audio) => {
+                try {
+                    audio.onended = null;
+                    audio.pause();
+                    audio.currentTime = 0;
+                } catch (e) {}
+            });
+        });
+    }
+
     function playCustomCharacterSfx(key) {
         const entry = CUSTOM_SFX_PLAYERS[key];
         if (!entry || sfxMuted) return false;
-        try {
-            entry.audio.pause();
-            entry.audio.currentTime = 0;
-            const p = entry.audio.play();
-            if (p && typeof p.catch === 'function') {
-                p.catch(() => speakMKVoice(entry.fallbackText, entry.fallbackOpts));
+        stopAllCustomSfx();
+        const runId = customSfxRunId;
+
+        function playClip(idx) {
+            if (runId !== customSfxRunId || sfxMuted || idx >= entry.audios.length) return;
+            const clip = entry.audios[idx];
+            try {
+                clip.currentTime = 0;
+                if (idx + 1 < entry.audios.length) {
+                    clip.onended = () => {
+                        clip.onended = null;
+                        playClip(idx + 1);
+                    };
+                } else {
+                    clip.onended = null;
+                }
+                const p = clip.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => {
+                        clip.onended = null;
+                        if (idx === 0) speakMKVoice(entry.fallbackText, entry.fallbackOpts);
+                    });
+                }
+            } catch (e) {
+                clip.onended = null;
+                if (idx === 0) speakMKVoice(entry.fallbackText, entry.fallbackOpts);
             }
-        } catch (e) {
-            speakMKVoice(entry.fallbackText, entry.fallbackOpts);
         }
+
+        playClip(0);
         return true;
     }
 
@@ -1998,11 +2040,7 @@
 
     window.toggleMkSfx = function () {
         sfxMuted = !sfxMuted;
-        if (sfxMuted) {
-            Object.values(CUSTOM_SFX_PLAYERS).forEach(({ audio }) => {
-                try { audio.pause(); audio.currentTime = 0; } catch (e) {}
-            });
-        }
+        if (sfxMuted) stopAllCustomSfx();
         const sb = document.getElementById('btnMkSfx');
         if (sb) sb.innerHTML = sfxMuted ? '\uD83D\uDD07 SFX: OFF' : '\uD83D\uDD0A SFX: ON';
     };
