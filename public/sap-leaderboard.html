@@ -1029,7 +1029,7 @@
             osc.start(now); osc.stop(now + 0.48);
         });
 
-        if (key !== 'scorpion' && key !== 'raiden' && key !== 'shaokahn') {
+        if (!CUSTOM_SFX_PLAYERS[key]) {
             speakMKVoice('Finish Him!', { pitch: 0.3, rate: 0.95 });
         }
     }
@@ -1060,13 +1060,113 @@
             ],
             fallbackText: 'Thunder Take You!',
             fallbackOpts: { pitch: 0.6, rate: 1.25 }
+        },
+        subzero: {
+            urls: ['/audio/subzero-ice.mp3', '/audio/subzero-wins.mp3'],
+            audios: [
+                createPreloadedAudio('/audio/subzero-ice.mp3'),
+                createPreloadedAudio('/audio/subzero-wins.mp3')
+            ],
+            gapless: true,
+            fallbackText: 'Sub-Zero wins!',
+            fallbackOpts: { pitch: 0.35, rate: 0.95 }
         }
     };
 
+    const rawAudioCache = new Map();
+    const decodedSfxCache = new Map();
+    let activeCustomWebNodes = [];
     let customSfxRunId = 0;
+
+    // Pre-warm raw audio bytes for 0ms gapless playback on first click
+    Object.values(CUSTOM_SFX_PLAYERS).forEach((entry) => {
+        if (entry.gapless && Array.isArray(entry.urls)) {
+            entry.urls.forEach((url) => {
+                if (!rawAudioCache.has(url)) {
+                    rawAudioCache.set(url, fetch(url).then(r => r.arrayBuffer()).catch(() => null));
+                }
+            });
+        }
+    });
+
+    function trimAudioBufferBounds(buf, threshold = 0.004) {
+        const sr = buf.sampleRate || 44100;
+        const len = buf.length || 0;
+        if (!len) return { startSec: 0, endSec: buf.duration || 0 };
+        const channels = [];
+        for (let c = 0; c < buf.numberOfChannels; c++) {
+            channels.push(buf.getChannelData(c));
+        }
+        let startSample = 0;
+        outerStart: for (let i = 0; i < len; i++) {
+            for (let c = 0; c < channels.length; c++) {
+                if (Math.abs(channels[c][i]) >= threshold) {
+                    startSample = i;
+                    break outerStart;
+                }
+            }
+        }
+        let endSample = len;
+        outerEnd: for (let i = len - 1; i >= startSample; i--) {
+            for (let c = 0; c < channels.length; c++) {
+                if (Math.abs(channels[c][i]) >= threshold) {
+                    endSample = i + 1;
+                    break outerEnd;
+                }
+            }
+        }
+        if (endSample <= startSample) return { startSec: 0, endSec: buf.duration };
+        return { startSec: startSample / sr, endSec: endSample / sr };
+    }
+
+    async function getDecodedSfxBuffer(ctx, url) {
+        if (decodedSfxCache.has(url)) return decodedSfxCache.get(url);
+        let rawPromise = rawAudioCache.get(url);
+        if (!rawPromise) {
+            rawPromise = fetch(url).then(r => r.arrayBuffer());
+            rawAudioCache.set(url, rawPromise);
+        }
+        const rawBuf = await rawPromise;
+        if (!rawBuf) throw new Error('Audio fetch failed: ' + url);
+        const decoded = await ctx.decodeAudioData(rawBuf.slice(0));
+        decodedSfxCache.set(url, decoded);
+        return decoded;
+    }
+
+    async function playGaplessWebAudioSequence(entry, runId) {
+        const ctx = getAudioCtx();
+        if (!ctx) throw new Error('No AudioContext');
+        const buffers = await Promise.all(entry.urls.map(u => getDecodedSfxBuffer(ctx, u)));
+        if (runId !== customSfxRunId || sfxMuted) return;
+
+        let cursor = ctx.currentTime + 0.01;
+        buffers.forEach((buf, idx) => {
+            const bounds = trimAudioBufferBounds(buf, 0.004);
+            const offset = idx === 0 ? 0 : bounds.startSec;
+            const endSec = idx < buffers.length - 1 ? bounds.endSec : buf.duration;
+            const dur = Math.max(0.01, endSec - offset);
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.onended = () => {
+                activeCustomWebNodes = activeCustomWebNodes.filter(n => n !== src);
+            };
+            activeCustomWebNodes.push(src);
+            src.start(cursor, offset, dur);
+            cursor += dur;
+        });
+    }
 
     function stopAllCustomSfx() {
         customSfxRunId++;
+        activeCustomWebNodes.forEach((src) => {
+            try {
+                src.onended = null;
+                src.stop();
+                src.disconnect();
+            } catch (e) {}
+        });
+        activeCustomWebNodes = [];
         Object.values(CUSTOM_SFX_PLAYERS).forEach(({ audios }) => {
             audios.forEach((audio) => {
                 try {
@@ -1084,7 +1184,7 @@
         stopAllCustomSfx();
         const runId = customSfxRunId;
 
-        function playClip(idx) {
+        function playHtmlAudioClip(idx) {
             if (runId !== customSfxRunId || sfxMuted || idx >= entry.audios.length) return;
             const clip = entry.audios[idx];
             try {
@@ -1092,7 +1192,7 @@
                 if (idx + 1 < entry.audios.length) {
                     clip.onended = () => {
                         clip.onended = null;
-                        playClip(idx + 1);
+                        playHtmlAudioClip(idx + 1);
                     };
                 } else {
                     clip.onended = null;
@@ -1110,7 +1210,12 @@
             }
         }
 
-        playClip(0);
+        if (entry.gapless && Array.isArray(entry.urls)) {
+            playGaplessWebAudioSequence(entry, runId).catch(() => playHtmlAudioClip(0));
+            return true;
+        }
+
+        playHtmlAudioClip(0);
         return true;
     }
 
@@ -1184,28 +1289,6 @@
                 osc.connect(g); g.connect(ctx.destination);
                 osc.start(t); osc.stop(t + 0.25);
             }
-        } else if (key === 'subzero') {
-            // Sub-Zero Ice Freeze Blast: Classic MK Crystalline FM Ice Shatter + Cryo Wind Hiss
-            [1480, 1975, 2489, 3135, 3951].forEach((f, idx) => {
-                const t = now + idx * 0.05;
-                const osc = ctx.createOscillator();
-                const g = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(f, t);
-                g.gain.setValueAtTime(0.17, t);
-                g.gain.exponentialRampToValueAtTime(0.003, t + 0.26);
-                osc.connect(g); g.connect(ctx.destination);
-                osc.start(t); osc.stop(t + 0.26);
-            });
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuffer(ctx, 0.42);
-            const hp = ctx.createBiquadFilter();
-            hp.type = 'highpass'; hp.frequency.setValueAtTime(2600, now);
-            const ng = ctx.createGain();
-            ng.gain.setValueAtTime(0.24, now);
-            ng.gain.exponentialRampToValueAtTime(0.005, now + 0.42);
-            src.connect(hp); hp.connect(ng); ng.connect(ctx.destination);
-            src.start(now);
         } else if (key === 'johnnycage') {
             // Johnny Cage Shadow Kick: Classic MK Phase-Filtered Green Shadow Whoosh
             const osc = ctx.createOscillator();
