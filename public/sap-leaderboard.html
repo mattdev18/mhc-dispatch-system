@@ -1033,7 +1033,7 @@
 
     // Custom character MP3 players (preloaded & cached 30 days, supports chained clips)
     function createPreloadedAudio(src) {
-        return Object.assign(new Audio(src), { preload: 'auto', volume: 1.0 });
+        return Object.assign(new Audio(src), { preload: 'none', volume: 1.0 });
     }
 
     const CUSTOM_SFX_PLAYERS = {
@@ -1080,6 +1080,11 @@
             audios: [createPreloadedAudio('/audio/johnnycage-ulti.m4a')],
             fallbackText: 'Johnny Cage wins!',
             fallbackOpts: { pitch: 0.45, rate: 1.0 }
+        },
+        liukang: {
+            audios: [createPreloadedAudio('/audio/liukang-ulti.m4a')],
+            fallbackText: 'Liu Kang wins!',
+            fallbackOpts: { pitch: 0.45, rate: 1.0 }
         }
     };
 
@@ -1089,16 +1094,7 @@
     let customSfxRunId = 0;
     let customSfxFallbackTimer = null;
 
-    // Pre-warm raw audio bytes for 0ms gapless playback on first click
-    Object.values(CUSTOM_SFX_PLAYERS).forEach((entry) => {
-        if (entry.gapless && Array.isArray(entry.urls)) {
-            entry.urls.forEach((url) => {
-                if (!rawAudioCache.has(url)) {
-                    rawAudioCache.set(url, fetch(url).then(r => r.arrayBuffer()).catch(() => null));
-                }
-            });
-        }
-    });
+    // On-demand audio loading (0 KB downloaded until an Ultimate actually fires; 30-day cached thereafter)
 
     function trimAudioBufferBounds(buf, threshold = 0.004) {
         const sr = buf.sampleRate || 44100;
@@ -1134,7 +1130,7 @@
         if (decodedSfxCache.has(url)) return decodedSfxCache.get(url);
         let rawPromise = rawAudioCache.get(url);
         if (!rawPromise) {
-            rawPromise = fetch(url).then(r => r.arrayBuffer());
+            rawPromise = fetch(url, { cache: 'force-cache' }).then(r => r.arrayBuffer());
             rawAudioCache.set(url, rawPromise);
         }
         const rawBuf = await rawPromise;
@@ -1269,38 +1265,7 @@
         if (!ctx) return;
         const now = ctx.currentTime;
 
-        if (key === 'liukang') {
-            // Liu Kang Bicycle Kick / Dragon Fire: High-pitched FM Dragon Cry ("Wataaaah!") + Roaring Flame Whoosh
-            const cry = ctx.createOscillator();
-            const mod = ctx.createOscillator();
-            const modGain = ctx.createGain();
-            const cg = ctx.createGain();
-            cry.type = 'sawtooth';
-            cry.frequency.setValueAtTime(520, now);
-            cry.frequency.exponentialRampToValueAtTime(980, now + 0.18);
-            cry.frequency.exponentialRampToValueAtTime(640, now + 0.48);
-            mod.frequency.setValueAtTime(28, now);
-            modGain.gain.setValueAtTime(45, now);
-            cg.gain.setValueAtTime(0.22, now);
-            cg.gain.exponentialRampToValueAtTime(0.005, now + 0.5);
-            mod.connect(modGain); modGain.connect(cry.frequency);
-            cry.connect(cg); cg.connect(ctx.destination);
-            mod.start(now); cry.start(now); mod.stop(now + 0.5); cry.stop(now + 0.5);
-
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuffer(ctx, 0.55);
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(320, now);
-            filter.frequency.exponentialRampToValueAtTime(1400, now + 0.25);
-            filter.frequency.exponentialRampToValueAtTime(380, now + 0.55);
-            filter.Q.value = 2.2;
-            const gain = ctx.createGain();
-            gain.gain.setValueAtTime(0.38, now);
-            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
-            src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-            src.start(now);
-        } else if (key === 'kunglao') {
+        if (key === 'kunglao') {
             // Kung Lao Razor Hat Throw: High-speed metallic slicing blade buzz + air slice
             for (let i = 0; i < 8; i++) {
                 const t = now + i * 0.065;

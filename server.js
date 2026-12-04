@@ -1507,6 +1507,7 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         await checkAndAutoAwardCompleted3pmShift();
 
         const period = req.query.period === 'weekly' ? 'weekly' : 'daily';
+        const includeHistory = req.query.includeHistory === '1';
         const now = Date.now();
         const cacheKey = period;
         const tsKey = period + 'Ts';
@@ -1514,6 +1515,10 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         // Ultra-low bandwidth RAM cache: 60s TTL (auto-invalidated on any SAP doc update or shift reset)
         // Guarantees 0 redundant Supabase database queries even with multiple active tabs
         if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 60000)) {
+            if (includeHistory) {
+                const st = await getSavedShiftPoints();
+                return res.json({ ...sapLeaderboardCache[cacheKey], shiftHistory: (st.history || []).slice(0, 10) });
+            }
             return res.json(sapLeaderboardCache[cacheKey]);
         }
 
@@ -1560,11 +1565,13 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
             trucks: rows,
             shiftPoints: shiftPointsState.scores || {},
             spentPoints: shiftPointsState.spent || {},
-            lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null,
-            shiftHistory: (shiftPointsState.history || []).slice(0, 10)
+            lastShiftAward: (shiftPointsState.history && shiftPointsState.history[0]) || null
         };
         sapLeaderboardCache[cacheKey] = payload;
         sapLeaderboardCache[tsKey] = now;
+        if (includeHistory) {
+            return res.json({ ...payload, shiftHistory: (shiftPointsState.history || []).slice(0, 10) });
+        }
         res.json(payload);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
