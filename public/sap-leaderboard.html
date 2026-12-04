@@ -1034,29 +1034,40 @@
         }
     }
 
-    // Custom Scorpion "GET OVER HERE!" audio player (preloaded & cached 30 days)
-    const scorpionSfxAudio = new Audio('/audio/scorpion-get-over-here.mp3');
-    scorpionSfxAudio.preload = 'auto';
-    scorpionSfxAudio.volume = 1.0;
+    // Custom character MP3 players (preloaded & cached 30 days)
+    const CUSTOM_SFX_PLAYERS = {
+        scorpion: {
+            audio: Object.assign(new Audio('/audio/scorpion-get-over-here.mp3'), { preload: 'auto', volume: 1.0 }),
+            fallbackText: 'Get over here!',
+            fallbackOpts: { pitch: 0.45, rate: 1.15 }
+        },
+        shaokahn: {
+            audio: Object.assign(new Audio('/audio/shaokahn-you-suck.mp3'), { preload: 'auto', volume: 1.0 }),
+            fallbackText: 'Feel the wrath of Shao Kahn!',
+            fallbackOpts: { pitch: 0.2, rate: 0.88 }
+        }
+    };
 
-    function playScorpionCustomSfx() {
-        if (sfxMuted) return;
+    function playCustomCharacterSfx(key) {
+        const entry = CUSTOM_SFX_PLAYERS[key];
+        if (!entry || sfxMuted) return false;
         try {
-            scorpionSfxAudio.pause();
-            scorpionSfxAudio.currentTime = 0;
-            const p = scorpionSfxAudio.play();
+            entry.audio.pause();
+            entry.audio.currentTime = 0;
+            const p = entry.audio.play();
             if (p && typeof p.catch === 'function') {
-                p.catch(() => speakMKVoice('Get over here!', { pitch: 0.45, rate: 1.15 }));
+                p.catch(() => speakMKVoice(entry.fallbackText, entry.fallbackOpts));
             }
         } catch (e) {
-            speakMKVoice('Get over here!', { pitch: 0.45, rate: 1.15 });
+            speakMKVoice(entry.fallbackText, entry.fallbackOpts);
         }
+        return true;
     }
 
     // Character-specific Authentic Mortal Kombat Arcade Move Audio
     function playLaunchSfx(key) {
-        if (key === 'scorpion') {
-            playScorpionCustomSfx();
+        if (CUSTOM_SFX_PLAYERS[key]) {
+            playCustomCharacterSfx(key);
             return;
         }
         const ctx = getAudioCtx();
@@ -1132,18 +1143,6 @@
                 osc.connect(g); g.connect(ctx.destination);
                 osc.start(t); osc.stop(t + 0.06);
             }
-        } else if (key === 'shaokahn') {
-            // Shao Kahn Wrath Hammer + Iconic Taunt ("You Weak Pathetic Fool!" / Deep Hammer Crush)
-            speakMKVoice('Feel the wrath of Shao Kahn!', { pitch: 0.2, rate: 0.88 });
-            const osc = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(180, now);
-            osc.frequency.exponentialRampToValueAtTime(38, now + 0.45);
-            g.gain.setValueAtTime(0.38, now);
-            g.gain.exponentialRampToValueAtTime(0.005, now + 0.45);
-            osc.connect(g); g.connect(ctx.destination);
-            osc.start(now); osc.stop(now + 0.45);
         } else if (key === 'jax') {
             // Jax Bionic Ground Pound ("Gotcha!") + Triple Sub-Bass Earthquake Slam
             speakMKVoice('Gotcha!', { pitch: 0.4, rate: 1.05 });
@@ -2000,7 +1999,9 @@
     window.toggleMkSfx = function () {
         sfxMuted = !sfxMuted;
         if (sfxMuted) {
-            try { scorpionSfxAudio.pause(); scorpionSfxAudio.currentTime = 0; } catch (e) {}
+            Object.values(CUSTOM_SFX_PLAYERS).forEach(({ audio }) => {
+                try { audio.pause(); audio.currentTime = 0; } catch (e) {}
+            });
         }
         const sb = document.getElementById('btnMkSfx');
         if (sb) sb.innerHTML = sfxMuted ? '\uD83D\uDD07 SFX: OFF' : '\uD83D\uDD0A SFX: ON';
