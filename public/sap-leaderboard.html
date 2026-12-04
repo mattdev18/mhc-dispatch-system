@@ -1052,6 +1052,14 @@
             ],
             fallbackText: 'Feel the wrath of Shao Kahn!',
             fallbackOpts: { pitch: 0.2, rate: 0.88 }
+        },
+        raiden: {
+            audios: [
+                createPreloadedAudio('/audio/raiden-thunder.mp3'),
+                createPreloadedAudio('/audio/raiden-wins.mp3')
+            ],
+            fallbackText: 'Thunder Take You!',
+            fallbackOpts: { pitch: 0.6, rate: 1.25 }
         }
     };
 
@@ -1146,30 +1154,6 @@
             gain.gain.setValueAtTime(0.38, now);
             gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
             src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-            src.start(now);
-        } else if (key === 'raiden') {
-            // Raiden Torpedo War Cry ("AYBABABAYA!") + High-Voltage Arcade Lightning Crackle
-            speakMKVoice('Thunder Take You!', { pitch: 0.6, rate: 1.25 });
-            for (let i = 0; i < 5; i++) {
-                const t = now + i * 0.1;
-                const osc = ctx.createOscillator();
-                const g = ctx.createGain();
-                osc.type = 'square';
-                osc.frequency.setValueAtTime(2200 - i * 280, t);
-                osc.frequency.exponentialRampToValueAtTime(120, t + 0.095);
-                g.gain.setValueAtTime(0.24, t);
-                g.gain.exponentialRampToValueAtTime(0.005, t + 0.095);
-                osc.connect(g); g.connect(ctx.destination);
-                osc.start(t); osc.stop(t + 0.095);
-            }
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuffer(ctx, 0.65);
-            const lp = ctx.createBiquadFilter();
-            lp.type = 'lowpass'; lp.frequency.setValueAtTime(950, now);
-            const g2 = ctx.createGain();
-            g2.gain.setValueAtTime(0.35, now);
-            g2.gain.exponentialRampToValueAtTime(0.01, now + 0.65);
-            src.connect(lp); lp.connect(g2); g2.connect(ctx.destination);
             src.start(now);
         } else if (key === 'kunglao') {
             // Kung Lao Razor Hat Throw: High-speed metallic slicing blade buzz + air slice
