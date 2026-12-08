@@ -92,21 +92,41 @@ if ('speechSynthesis' in window) {
 }
 
 // Socket Events
+let displaySyncTimer = null;
+let displaySyncPendingHidden = false;
+function scheduleFetchQueueData() {
+    if (document.hidden) {
+        displaySyncPendingHidden = true;
+        return;
+    }
+    if (displaySyncTimer) clearTimeout(displaySyncTimer);
+    displaySyncTimer = setTimeout(() => {
+        displaySyncTimer = null;
+        fetchQueueData();
+    }, 250);
+}
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && displaySyncPendingHidden) {
+        displaySyncPendingHidden = false;
+        fetchQueueData();
+    }
+});
+
 socket.on('truck_called', (truck) => {
     lastCalledTruck = truck;
     displayNowCalling(truck);
     if (isSoundActive) {
         announceTruck(truck);
     }
-    fetchQueueData();
+    scheduleFetchQueueData();
 });
 
 socket.on('truck_status_changed', () => {
-    fetchQueueData();
+    scheduleFetchQueueData();
 });
 
 socket.on('queue_updated', () => {
-    fetchQueueData();
+    scheduleFetchQueueData();
 });
 
 // Fetch Live Display Data
@@ -370,6 +390,8 @@ document.addEventListener('click', () => {
     }
 }, { once: true });
 
-// Initial Load & Heartbeat
+// Initial Load & Heartbeat (180s fallback, paused when hidden; Socket.IO pushes live updates instantly)
 fetchQueueData();
-setInterval(fetchQueueData, 60000); // 60s fallback (Socket.IO pushes live real-time updates instantly)
+setInterval(() => {
+    if (!document.hidden) fetchQueueData();
+}, 180000);

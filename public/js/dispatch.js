@@ -65,17 +65,38 @@ socket.on('disconnect', () => {
     document.getElementById('connText').textContent = 'Offline';
 });
 
+// Debounce rapid burst Socket.IO events (e.g. truck_status_changed + queue_updated) and pause while tab is hidden
+let dispatchSyncTimer = null;
+let dispatchSyncPendingHidden = false;
+function scheduleLoadTodayData() {
+    if (document.hidden) {
+        dispatchSyncPendingHidden = true;
+        return;
+    }
+    if (dispatchSyncTimer) clearTimeout(dispatchSyncTimer);
+    dispatchSyncTimer = setTimeout(() => {
+        dispatchSyncTimer = null;
+        loadTodayData();
+    }, 250);
+}
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && dispatchSyncPendingHidden) {
+        dispatchSyncPendingHidden = false;
+        loadTodayData();
+    }
+});
+
 // Real-time Socket Listeners
 socket.on('queue_updated', () => {
-    loadTodayData();
+    scheduleLoadTodayData();
 });
 
 socket.on('truck_registered', (truck) => {
-    loadTodayData();
+    scheduleLoadTodayData();
 });
 
 socket.on('truck_called', (truck) => {
-    loadTodayData();
+    scheduleLoadTodayData();
 });
 
 // Helper: Checks if current logged-in screen is Warehouse 1 or 2 (strictly excluding Admin and SAP Analyst)
@@ -112,7 +133,7 @@ function isWarehouseScreen() {
 
 // Dedicated Real-time Event: When SAP completes Transfer to Warehouse (ONLY Warehouse 1 & 2 receive toast, NOT admin)
 socket.on('sap_docs_transferred_to_warehouse', (truck) => {
-    loadTodayData();
+    scheduleLoadTodayData();
     // Only Warehouse 1 and 2 screens will show the pop-up notification
     if (isWarehouseScreen()) {
         if (truck && truck.id) {
@@ -123,11 +144,11 @@ socket.on('sap_docs_transferred_to_warehouse', (truck) => {
 });
 
 socket.on('runner_dispatched', (truck) => {
-    loadTodayData();
+    scheduleLoadTodayData();
 });
 
 socket.on('runner_docs_received', (truck) => {
-    loadTodayData();
+    scheduleLoadTodayData();
     const user = window.currentUser || getAuthUser();
     const userRole = user ? user.role : '';
     if (['dispatcher', 'admin'].includes(userRole)) {
@@ -137,7 +158,7 @@ socket.on('runner_docs_received', (truck) => {
 });
 
 socket.on('truck_status_changed', (truck) => {
-    loadTodayData();
+    scheduleLoadTodayData();
     if (!truck || truck.status !== 'Completed' || truck.departed_time) return;
 
     const user = window.currentUser || getAuthUser();

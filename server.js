@@ -16,6 +16,37 @@ const io = new Server(server, {
     cors: { origin: '*' }
 });
 
+// Versioned live RAM cache & ETag invalidation to slash Supabase queries and Render HTTP bandwidth
+let liveDataVersion = 1;
+const liveApiCache = {
+    trucks: new Map(), // etag -> { etag, payload, ts }
+    stats: null        // { etag, payload, ts }
+};
+
+function invalidateLiveDataCache() {
+    liveDataVersion++;
+    liveApiCache.trucks.clear();
+    liveApiCache.stats = null;
+}
+
+const LIVE_MUTATION_EVENTS = new Set([
+    'queue_updated',
+    'truck_registered',
+    'truck_called',
+    'truck_status_changed',
+    'sap_docs_transferred_to_warehouse',
+    'runner_dispatched',
+    'runner_docs_received',
+    'queue_sequence_reset'
+]);
+const _origIoEmit = io.emit.bind(io);
+io.emit = function (event, ...args) {
+    if (LIVE_MUTATION_EVENTS.has(event)) {
+        invalidateLiveDataCache();
+    }
+    return _origIoEmit(event, ...args);
+};
+
 const PORT = process.env.PORT || 3000;
 const LOADING_DOCK_CAPACITY = 8;
 const LOADING_DOORS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -36,14 +67,19 @@ app.use((req, res, next) => {
         'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
     });
 
-    // Only API endpoints should bypass caching; static files will use browser cache
+    // Only auth/mutation API endpoints bypass caching; read-only ETag endpoints permit 304 revalidation
+    const ETAG_READ_PATHS = ['/api/trucks', '/api/trucks/today', '/api/stats/today', '/api/sap-leaderboard'];
     if (req.path.startsWith('/api')) {
-        res.set({
-            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-            'Pragma': 'no-cache',
-            'Expires': '0',
-            'Surrogate-Control': 'no-store'
-        });
+        if (req.method === 'GET' && ETAG_READ_PATHS.includes(req.path)) {
+            res.set('Cache-Control', 'private, no-cache, must-revalidate');
+        } else {
+            res.set({
+                'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
+                'Pragma': 'no-cache',
+                'Expires': '0',
+                'Surrogate-Control': 'no-store'
+            });
+        }
     }
     next();
 });
@@ -89,16 +125,14 @@ function clearLoginAttempts(key) {
 
 app.use(compression());
 
-// Static Files with zero cache for dynamic JS/HTML scripts to ensure instant updates,
-// and long-term immutable browser cache for static images/avatars to save Render bandwidth
+// Static Files with ETag revalidation (`no-cache, must-revalidate` -> instant updates + 304 Not Modified),
+// and long-term immutable browser cache for static images/avatars/audio to save Render bandwidth
 app.use(express.static(path.join(__dirname, 'public'), {
     maxAge: 0,
     etag: true,
     setHeaders: (res, filePath) => {
         if (filePath.endsWith('.js') || filePath.endsWith('.html')) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-            res.setHeader('Pragma', 'no-cache');
-            res.setHeader('Expires', '0');
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         } else if (/\.(png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|m4a)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
         }
@@ -424,7 +458,20 @@ async function handleGetTrucks(req, res) {
         const cycleToday = getTodayString(15);
         const scope = req.query.scope || 'today_only';
         const days = parseInt(req.query.days) || 1;
+        const rawDays = req.query.days || '';
         const startDate = getDateDaysAgo(days - 1);
+
+        const etag = `"t-v${liveDataVersion}-${actualToday}-${cycleToday}-${scope}-${days}-${rawDays}"`;
+        res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+        res.setHeader('ETag', etag);
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end();
+        }
+
+        const cached = liveApiCache.trucks.get(etag);
+        if (cached && (Date.now() - cached.ts < 60000)) {
+            return res.json(cached.payload);
+        }
 
         const cycleCutoff = getCurrentCycleCutoffIso();
         const resetCfg = await get(`SELECT value FROM settings WHERE key = 'last_queue_reset'`);
@@ -479,7 +526,10 @@ async function handleGetTrucks(req, res) {
         }
 
         const trucks = await all(query, params);
-        res.json({ success: true, date: actualToday, startDate, scope, days, effectiveCutoff, count: trucks.length, trucks });
+        const payload = { success: true, date: actualToday, startDate, scope, days, effectiveCutoff, count: trucks.length, trucks };
+        if (liveApiCache.trucks.size >= 20) liveApiCache.trucks.clear();
+        liveApiCache.trucks.set(etag, { etag, payload, ts: Date.now() });
+        res.json(payload);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -494,6 +544,17 @@ app.get('/api/stats/today', async (req, res) => {
         const actualToday = getActualDateString();
         const cycleToday = getTodayString(15);
         const weekStartDate = getDateDaysAgo(6);
+
+        const etag = `"s-v${liveDataVersion}-${actualToday}-${cycleToday}"`;
+        res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+        res.setHeader('ETag', etag);
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end();
+        }
+
+        if (liveApiCache.stats && liveApiCache.stats.etag === etag && (Date.now() - liveApiCache.stats.ts < 60000)) {
+            return res.json(liveApiCache.stats.payload);
+        }
 
         const cycleCutoff = getCurrentCycleCutoffIso();
         const resetCfg = await get(`SELECT value FROM settings WHERE key = 'last_queue_reset'`);
@@ -554,7 +615,9 @@ app.get('/api/stats/today', async (req, res) => {
              WHERE status IN ('Called', 'Loading') AND loading_door IS NOT NULL`
         );
 
-        res.json({ success: true, stats, activeTrucks, dockCapacity: LOADING_DOCK_CAPACITY });
+        const payload = { success: true, stats, activeTrucks, dockCapacity: LOADING_DOCK_CAPACITY };
+        liveApiCache.stats = { etag, payload, ts: Date.now() };
+        res.json(payload);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

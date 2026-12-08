@@ -1878,15 +1878,35 @@
             tickerEl.style.animationDuration = durationSec + 's';
         }
 
+        let sapTvSyncTimer = null;
+        let sapTvSyncPendingHidden = false;
+        function scheduleFetchSapQueue() {
+            if (document.hidden) {
+                sapTvSyncPendingHidden = true;
+                return;
+            }
+            if (sapTvSyncTimer) clearTimeout(sapTvSyncTimer);
+            sapTvSyncTimer = setTimeout(() => {
+                sapTvSyncTimer = null;
+                fetchSapQueue();
+            }, 250);
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && sapTvSyncPendingHidden) {
+                sapTvSyncPendingHidden = false;
+                fetchSapQueue();
+            }
+        });
+
         socket.on('connect', fetchSapQueue);
-        socket.on('queue_updated', fetchSapQueue);
-        socket.on('truck_status_changed', fetchSapQueue);
-        socket.on('truck_registered', fetchSapQueue);
-        socket.on('truck_called', fetchSapQueue);
-        socket.on('sap_docs_transferred_to_warehouse', fetchSapQueue);
-        socket.on('runner_dispatched', fetchSapQueue);
-        socket.on('runner_docs_received', fetchSapQueue);
-        socket.on('queue_sequence_reset', fetchSapQueue);
+        socket.on('queue_updated', scheduleFetchSapQueue);
+        socket.on('truck_status_changed', scheduleFetchSapQueue);
+        socket.on('truck_registered', scheduleFetchSapQueue);
+        socket.on('truck_called', scheduleFetchSapQueue);
+        socket.on('sap_docs_transferred_to_warehouse', scheduleFetchSapQueue);
+        socket.on('runner_dispatched', scheduleFetchSapQueue);
+        socket.on('runner_docs_received', scheduleFetchSapQueue);
+        socket.on('queue_sequence_reset', scheduleFetchSapQueue);
 
         // Restore view preference (Table vs Cards)
         try {
@@ -1897,7 +1917,9 @@
         } catch(e) {}
 
         fetchSapQueue();
-        setInterval(fetchSapQueue, 60000); // 60s fallback (Socket.IO pushes live real-time updates instantly)
+        setInterval(() => {
+            if (!document.hidden) fetchSapQueue();
+        }, 180000); // 180s fallback, paused when hidden (Socket.IO pushes live real-time updates instantly)
 
         window.addEventListener('resize', () => {
             const table = document.querySelector('.qtab');
