@@ -1833,22 +1833,43 @@ io.on('connection', (socket) => {
     });
 });
 
-// Start Server
-initDB().then(() => {
-    setTimeout(() => { checkAndAutoAwardCompleted3pmShift().catch(() => {}); }, 5000);
-    setInterval(() => { checkAndAutoAwardCompleted3pmShift().catch(() => {}); }, 60000);
-    server.listen(PORT, '0.0.0.0', () => {
-        console.log(`====================================================`);
-        console.log(`MAY HARVEST CORPORATION - DISPATCH QUEUING SYSTEM`);
-        console.log(`====================================================`);
-        console.log(`Local Access:        http://localhost:${PORT}`);
-        console.log(`Network (LAN) Access: http://192.168.100.81:${PORT}`);
-        console.log(`----------------------------------------------------`);
-        console.log(`1. Gate Registration: http://192.168.100.81:${PORT}/`);
-        console.log(`2. Dispatcher Screen: http://192.168.100.81:${PORT}/dispatch (Protected)`);
-        console.log(`3. TV Display Screen: http://192.168.100.81:${PORT}/display  (Public for Truckers)`);
-        console.log(`4. Reports Screen:    http://192.168.100.81:${PORT}/reports  (Protected)`);
-        console.log(`5. Staff Login:       http://192.168.100.81:${PORT}/login`);
-        console.log(`====================================================`);
-    });
+process.on('unhandledRejection', (reason) => {
+    console.error('[Server] Unhandled Promise Rejection (kept alive):', reason && reason.message ? reason.message : reason);
 });
+
+process.on('uncaughtException', (err) => {
+    console.error('[Server] Uncaught Exception (kept alive):', err && err.stack ? err.stack : err);
+});
+
+// Start Server with safe DB init retry (prevents startup crash on transient Supabase network blips)
+async function startServer(attempt = 1) {
+    try {
+        await initDB();
+        setTimeout(() => { checkAndAutoAwardCompleted3pmShift().catch(() => {}); }, 5000);
+        setInterval(() => { checkAndAutoAwardCompleted3pmShift().catch(() => {}); }, 60000);
+        server.listen(PORT, '0.0.0.0', () => {
+            console.log(`====================================================`);
+            console.log(`MAY HARVEST CORPORATION - DISPATCH QUEUING SYSTEM`);
+            console.log(`====================================================`);
+            console.log(`Local Access:        http://localhost:${PORT}`);
+            console.log(`Network (LAN) Access: http://192.168.100.81:${PORT}`);
+            console.log(`----------------------------------------------------`);
+            console.log(`1. Gate Registration: http://192.168.100.81:${PORT}/`);
+            console.log(`2. Dispatcher Screen: http://192.168.100.81:${PORT}/dispatch (Protected)`);
+            console.log(`3. TV Display Screen: http://192.168.100.81:${PORT}/display  (Public for Truckers)`);
+            console.log(`4. Reports Screen:    http://192.168.100.81:${PORT}/reports  (Protected)`);
+            console.log(`5. Staff Login:       http://192.168.100.81:${PORT}/login`);
+            console.log(`====================================================`);
+        });
+    } catch (err) {
+        console.error(`[Server] initDB failed (attempt ${attempt}):`, err && err.message ? err.message : err);
+        if (attempt < 10) {
+            setTimeout(() => startServer(attempt + 1), 5000);
+        } else {
+            console.error('[Server] initDB failed after 10 attempts. Exiting.');
+            process.exit(1);
+        }
+    }
+}
+
+startServer();

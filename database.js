@@ -24,7 +24,15 @@ function getPgPool() {
         const connStr = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
         pgPool = new Pool({
             connectionString: connStr,
-            ssl: { rejectUnauthorized: false }
+            ssl: { rejectUnauthorized: false },
+            max: 5,
+            idleTimeoutMillis: 20000,
+            connectionTimeoutMillis: 10000,
+            keepAlive: true,
+            keepAliveInitialDelayMillis: 10000
+        });
+        pgPool.on('error', (err) => {
+            console.error('[DB] Idle PostgreSQL client error (recovered safely):', err && err.message ? err.message : err);
         });
         console.log('[DB] Connected to Supabase PostgreSQL Cloud Database');
     }
