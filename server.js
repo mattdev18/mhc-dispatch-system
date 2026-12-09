@@ -1315,7 +1315,7 @@ app.patch('/api/trucks/:id/plate', requirePermission('trucks:plate'), async (req
 // ULTRA-LOW BANDWIDTH SAP LEADERBOARD API & SHIFT POINTS SYSTEM (Admin & SAP Analyst Only)
 // Queries ONLY 4 lightweight columns (sap_analyst, sap_doc_start, sap_doc_end, remarks)
 // Pointing System to Unleash Ulti:
-//   1. Each truck processed = +1 Point
+//   1. Each truck processed = +3 Power
 //   2. End of Shift (Truck Queue Reset): Top 1 = +10 pts, Top 2 = +8 pts, Top 3 = +7 pts, Top 4 = +6 pts, Top 5-8 = +5 pts (for on-duty analysts)
 // -------------------------------------------------------------
 const SHIFT_LEGACY_REWARDS = [10, 7, 5, 4, 3]; // Active before 2026-12-04 Q001 (Top 1-5, completed docs only)

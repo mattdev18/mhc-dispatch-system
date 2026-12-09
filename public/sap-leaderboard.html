@@ -956,7 +956,7 @@
     };
 
     const VOLUME_BONUS_PER_TRUCK = 0.3; // -0.3m credit per truck processed
-    const POINTS_PER_TRUCK = 1;         // +1 Point per truck processed
+    const POINTS_PER_TRUCK = 3;         // +3 Power per truck processed
     const ULTI_COST_POINTS = 3;        // 3 ⚡ Power (Points) = 100% Ulti Gauge to Unleash Ultimate
     const SHIFT_LEGACY_REWARDS = [10, 7, 5, 4, 3]; // Active before 12/04/2026 Q001
     const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Active starting 12/04/2026 Q001 (Top 1=+10, Top 2=+8, Top 3=+7, Top 4=+6, Top 5-8=+5)
@@ -1406,7 +1406,7 @@
         const list = Object.values(stats).map(item => {
             const shiftPts = Number(serverShiftPoints[item.name] || 0);
             const spentPts = Number(spentUltiPoints[item.name] || 0);
-            const truckPts = item.trucksClosed * POINTS_PER_TRUCK; // +1 pt per actual truck processed
+            const truckPts = item.trucksClosed * POINTS_PER_TRUCK; // +3 Power per actual truck processed
             const totalPts = truckPts + shiftPts;
             const availPts = Math.max(0, totalPts - spentPts);
             const isOnDuty = item.trucksClosed > 0 || item.inProgressDocs > 0;
@@ -1966,7 +1966,7 @@
         if (!isAutoLiveOvertake && availPts < ULTI_COST_POINTS) {
             playDeniedSfx();
             const needed = ULTI_COST_POINTS - availPts;
-            alert(`🔒 Insufficient Power to Unleash Ultimate!\n\n${name} currently has ⚡ ${availPts} Power (Requires ⚡ ${ULTI_COST_POINTS} Power per Ultimate — Need +${needed}⚡ more Power).\n\nEarn power by processing trucks (+1⚡ Power/truck) or End-of-Shift Bonus (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)!`);
+            alert(`🔒 Insufficient Power to Unleash Ultimate!\n\n${name} currently has ⚡ ${availPts} Power (Requires ⚡ ${ULTI_COST_POINTS} Power per Ultimate — Need +${needed}⚡ more Power).\n\nEarn power by processing trucks (+3⚡ Power/truck) or End-of-Shift Bonus (Top 1: +10, Top 2: +8, Top 3: +7, Top 4: +6, Top 5-8: +5)!`);
             return;
         }
 
@@ -2045,7 +2045,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+1⚡ Power per truck) or wait for the automatic 3:00 PM End-of-Shift Top 1–8 bonus.');
+            alert('🔒 No SAP Analyst currently has enough Power to unleash an Ultimate!\n\nProcess trucks (+3⚡ Power per truck) or wait for the automatic 3:00 PM End-of-Shift Top 1–8 bonus.');
             return;
         }
         const aron = document.getElementById('mk-AronDetiquiz');
@@ -2060,7 +2060,7 @@
         const tiersWithPts = [...tower.querySelectorAll('.mk-tier')].filter(t => Number(t.dataset.availPts || 0) >= ULTI_COST_POINTS && t.nextElementSibling && t.nextElementSibling.classList.contains('mk-tier'));
         if (tiersWithPts.length === 0) {
             playDeniedSfx();
-            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+1⚡ Power/truck) or via the automatic 3:00 PM End-of-Shift Top 1–8 bonus.');
+            alert('🔒 Cannot Unleash Random Ultimate!\n\nNo analyst currently has enough Power. Earn power by processing trucks (+3⚡ Power/truck) or via the automatic 3:00 PM End-of-Shift Top 1–8 bonus.');
             return;
         }
         ultimateRankUp(tiersWithPts[Math.floor(Math.random() * tiersWithPts.length)], false);
