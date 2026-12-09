@@ -17,16 +17,29 @@ const io = new Server(server, {
 });
 
 // Versioned live RAM cache & ETag invalidation to slash Supabase queries and Render HTTP bandwidth
+const LIVE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes (instant invalidation on any write)
 let liveDataVersion = 1;
+let sapLeaderboardVersion = 1;
 const liveApiCache = {
     trucks: new Map(), // etag -> { etag, payload, ts }
-    stats: null        // { etag, payload, ts }
+    stats: null,       // { etag, payload, ts }
+    queueStatus: null, // { key, payload, ts }
+    reports: new Map() // key -> { payload, ts }
 };
+const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
+
+function invalidateSapLeaderboardCache() {
+    sapLeaderboardVersion++;
+    sapLeaderboardCache.daily = null;
+    sapLeaderboardCache.weekly = null;
+}
 
 function invalidateLiveDataCache() {
     liveDataVersion++;
     liveApiCache.trucks.clear();
     liveApiCache.stats = null;
+    liveApiCache.queueStatus = null;
+    liveApiCache.reports.clear();
 }
 
 const LIVE_MUTATION_EVENTS = new Set([
@@ -43,6 +56,9 @@ const _origIoEmit = io.emit.bind(io);
 io.emit = function (event, ...args) {
     if (LIVE_MUTATION_EVENTS.has(event)) {
         invalidateLiveDataCache();
+        if (event === 'queue_sequence_reset') {
+            invalidateSapLeaderboardCache();
+        }
     }
     return _origIoEmit(event, ...args);
 };
@@ -469,7 +485,7 @@ async function handleGetTrucks(req, res) {
         }
 
         const cached = liveApiCache.trucks.get(etag);
-        if (cached && (Date.now() - cached.ts < 60000)) {
+        if (cached && (Date.now() - cached.ts < LIVE_CACHE_TTL_MS)) {
             return res.json(cached.payload);
         }
 
@@ -552,7 +568,7 @@ app.get('/api/stats/today', async (req, res) => {
             return res.status(304).end();
         }
 
-        if (liveApiCache.stats && liveApiCache.stats.etag === etag && (Date.now() - liveApiCache.stats.ts < 60000)) {
+        if (liveApiCache.stats && liveApiCache.stats.etag === etag && (Date.now() - liveApiCache.stats.ts < LIVE_CACHE_TTL_MS)) {
             return res.json(liveApiCache.stats.payload);
         }
 
@@ -704,8 +720,7 @@ app.post('/api/trucks/register', requirePermission('trucks:register'), async (re
         const newTruck = await get(`SELECT * FROM trucks WHERE id = ?`, [insertResult.lastID]);
 
         if (queueCode === 'Q001') {
-            sapLeaderboardCache.daily = null;
-            sapLeaderboardCache.weekly = null;
+            invalidateSapLeaderboardCache();
         }
 
         io.emit('truck_registered', newTruck);
@@ -1067,8 +1082,7 @@ app.post('/api/trucks/:id/sap-flow', requirePermission('trucks:sap_flow'), async
         await run(`UPDATE trucks SET ${fields.join(', ')} WHERE id = ?`, values);
 
         // Invalidate SAP leaderboard memory cache whenever SAP fields update
-        sapLeaderboardCache.daily = null;
-        sapLeaderboardCache.weekly = null;
+        invalidateSapLeaderboardCache();
 
         const updatedTruck = await get(`SELECT * FROM trucks WHERE id = ?`, [id]);
         io.emit('truck_status_changed', updatedTruck);
@@ -1123,6 +1137,12 @@ app.post('/api/trucks/:id/warehouse-recorder', requireAuth, async (req, res) => 
 // API: Get Current Queue Sequence Status (PROTECTED)
 app.get('/api/queue/status', requireAuth, async (req, res) => {
     try {
+        const cycleToday = getTodayString(15);
+        const cacheKey = `${liveDataVersion}-${cycleToday}`;
+        if (liveApiCache.queueStatus && liveApiCache.queueStatus.key === cacheKey && (Date.now() - liveApiCache.queueStatus.ts < LIVE_CACHE_TTL_MS)) {
+            return res.json(liveApiCache.queueStatus.payload);
+        }
+
         const cycleCutoff = getCurrentCycleCutoffIso();
         const resetCfg = await get(`SELECT value FROM settings WHERE key = 'last_queue_reset'`);
         let effectiveCutoff = cycleCutoff;
@@ -1134,13 +1154,15 @@ app.get('/api/queue/status', requireAuth, async (req, res) => {
         const currentQueue = currentNum > 0 ? ('Q' + String(currentNum).padStart(3, '0')) : 'Q000';
         const nextQueue = 'Q' + String(nextNum).padStart(3, '0');
 
-        res.json({
+        const payload = {
             success: true,
             current_queue: currentQueue,
             next_queue: nextQueue,
             effective_cutoff: effectiveCutoff,
-            cycle_date: getTodayString(15)
-        });
+            cycle_date: cycleToday
+        };
+        liveApiCache.queueStatus = { key: cacheKey, payload, ts: Date.now() };
+        res.json(payload);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -1296,7 +1318,6 @@ app.patch('/api/trucks/:id/plate', requirePermission('trucks:plate'), async (req
 //   1. Each truck processed = +1 Point
 //   2. End of Shift (Truck Queue Reset): Top 1 = +10 pts, Top 2 = +8 pts, Top 3 = +7 pts, Top 4 = +6 pts, Top 5-8 = +5 pts (for on-duty analysts)
 // -------------------------------------------------------------
-const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
 const SHIFT_LEGACY_REWARDS = [10, 7, 5, 4, 3]; // Active before 2026-12-04 Q001 (Top 1-5, completed docs only)
 const SHIFT_RANK_REWARDS = [10, 8, 7, 6, 5, 5, 5, 5]; // Active starting 2026-12-04 Q001 (Top 1-8, including on-duty processing docs)
 const NEW_REWARDS_START_DATE = '2026-12-04';
@@ -1504,8 +1525,7 @@ async function awardShiftEndLeaderboardPoints(triggerReason = 'Queue Sequence En
             [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
         );
 
-        sapLeaderboardCache.daily = null;
-        sapLeaderboardCache.weekly = null;
+        invalidateSapLeaderboardCache();
         io.emit('sap_shift_points_awarded', { record, scores: state.scores });
         return { state, record, skipped: false };
     } catch (err) {
@@ -1574,10 +1594,20 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
         const now = Date.now();
         const cacheKey = period;
         const tsKey = period + 'Ts';
+        const cycleTodayForEtag = getTodayString(15);
+        const etag = `"lb-v${sapLeaderboardVersion}-${period}-${cycleTodayForEtag}"`;
 
-        // Ultra-low bandwidth RAM cache: 60s TTL (auto-invalidated on any SAP doc update or shift reset)
+        if (!includeHistory) {
+            res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+            res.setHeader('ETag', etag);
+            if (req.headers['if-none-match'] === etag) {
+                return res.status(304).end();
+            }
+        }
+
+        // Ultra-low bandwidth RAM cache: 10-minute TTL (auto-invalidated on any SAP doc update or shift reset)
         // Guarantees 0 redundant Supabase database queries even with multiple active tabs
-        if (sapLeaderboardCache[cacheKey] && (now - sapLeaderboardCache[tsKey] < 60000)) {
+        if (sapLeaderboardCache[cacheKey] && sapLeaderboardCache[cacheKey].cycleDate === cycleTodayForEtag && (now - sapLeaderboardCache[tsKey] < LIVE_CACHE_TTL_MS)) {
             if (includeHistory) {
                 const st = await getSavedShiftPoints();
                 return res.json({ ...sapLeaderboardCache[cacheKey], shiftHistory: (st.history || []).slice(0, 10) });
@@ -1660,8 +1690,7 @@ app.post('/api/sap-leaderboard/spend-points', requireAuth, async (req, res) => {
             `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
             [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
         );
-        sapLeaderboardCache.daily = null;
-        sapLeaderboardCache.weekly = null;
+        invalidateSapLeaderboardCache();
         io.emit('sap_ulti_points_spent', { analyst, deduct, spentPoints: state.spent });
         res.json({ success: true, analyst, deduct, spentPoints: state.spent });
     } catch (err) {
@@ -1684,8 +1713,7 @@ app.post('/api/sap-leaderboard/reset-points', requireAuth, async (req, res) => {
             `INSERT OR REPLACE INTO settings (key, value) VALUES ('sap_shift_points', ?)`,
             [JSON.stringify(emptyState)]
         );
-        sapLeaderboardCache.daily = null;
-        sapLeaderboardCache.weekly = null;
+        invalidateSapLeaderboardCache();
         io.emit('sap_shift_points_awarded', { record: null, scores: {} });
         res.json({ success: true, message: 'Saved shift points have been reset to 0. Rankings now reflect live truck queue data from 11/30/2026 Q001.' });
     } catch (err) {
@@ -1750,8 +1778,7 @@ app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req
             `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
             [SAP_POINTS_EPOCH_Key, JSON.stringify(state)]
         );
-        sapLeaderboardCache.daily = null;
-        sapLeaderboardCache.weekly = null;
+        invalidateSapLeaderboardCache();
         io.emit('sap_shift_points_awarded', { record: state.history[0] || null, scores: state.scores });
 
         res.json({
@@ -1770,6 +1797,12 @@ app.post('/api/sap-leaderboard/restore-previous-points', requireAuth, async (req
 app.get('/api/reports', requirePermission('reports:view'), async (req, res) => {
     try {
         const { date, start_date, end_date, days } = req.query;
+        const reportCacheKey = `${liveDataVersion}-${getActualDateString()}-${date || ''}-${start_date || ''}-${end_date || ''}-${days || ''}`;
+        const cachedReport = liveApiCache.reports.get(reportCacheKey);
+        if (cachedReport && (Date.now() - cachedReport.ts < LIVE_CACHE_TTL_MS)) {
+            return res.json(cachedReport.payload);
+        }
+
         let query = `SELECT * FROM trucks`;
         let params = [];
 
@@ -1792,8 +1825,11 @@ app.get('/api/reports', requirePermission('reports:view'), async (req, res) => {
 
         query += ` ORDER BY id ASC`;
         const trucks = await all(query, params);
+        const payload = { success: true, trucks };
+        if (liveApiCache.reports.size >= 15) liveApiCache.reports.clear();
+        liveApiCache.reports.set(reportCacheKey, { payload, ts: Date.now() });
 
-        res.json({ success: true, trucks });
+        res.json(payload);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
