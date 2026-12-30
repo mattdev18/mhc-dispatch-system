@@ -2250,9 +2250,10 @@ function checkPendingRunnerReminders() {
 // Check every 15 seconds so reminders trigger with zero delay
 setInterval(checkPendingRunnerReminders, 15 * 1000);
 // =============================================================
-// SAP OTC 1-HOUR PENDING DOCUMENT END REMINDER (100% Client-Side, 0 Bandwidth)
+// SAP OTC 1-HOUR & 2-HOUR (2ND ALARM) PENDING DOCUMENT END REMINDER
+// 100% Client-Side in RAM — Zero Extra Bandwidth / Zero DB Queries
 // =============================================================
-const lastSapDocEndReminderAt = {};
+const lastSapDocEndAlarmState = {}; // truckId -> { level: 1|2, shownAt: ms }
 
 function parseSapTimeToTodayMs(timeStr, fallbackDateStr) {
     if (!timeStr) return null;
@@ -2276,24 +2277,56 @@ function parseSapTimeToTodayMs(timeStr, fallbackDateStr) {
     return ms;
 }
 
-function showOverdueSapDocEndToast(truck, diffMinutes) {
+function showOverdueSapDocEndToast(truck, diffMinutes, alarmLevel) {
     const banner = document.getElementById('sapOverdueDocEndBanner');
+    const iconEl = document.getElementById('sapOverdueDocEndIcon');
+    const titleEl = document.getElementById('sapOverdueDocEndTitle');
     const msg = document.getElementById('sapOverdueDocEndMessage');
     const actionBtn = document.getElementById('sapOverdueDocEndActionBtn');
     if (!banner || !msg) return;
 
+    const isSecondAlarm = alarmLevel >= 2;
     const hours = Math.floor(diffMinutes / 60);
     const mins = diffMinutes % 60;
     const elapsedText = hours > 0 ? `${hours} hr and ${mins} min elapsed` : `${mins} min elapsed`;
     const analystLabel = truck.sap_analyst ? `SAP Analyst: ${escapeHtml(truck.sap_analyst)}` : 'SAP OTC';
 
+    // Escalate styling for 2nd Alarm (>= 2 hours)
+    if (isSecondAlarm) {
+        banner.style.background = '#1f0b0e';
+        banner.style.borderColor = '#ef4444';
+        banner.style.borderLeftColor = '#f87171';
+        banner.style.boxShadow = '0 16px 48px rgba(0, 0, 0, 0.9), 0 0 32px rgba(239, 68, 68, 0.55)';
+        if (iconEl) iconEl.textContent = '🚨';
+        if (titleEl) {
+            titleEl.textContent = '2ND ALARM — 2+ HOURS PENDING DOCUMENT END';
+            titleEl.style.color = '#f87171';
+        }
+    } else {
+        banner.style.background = '#181208';
+        banner.style.borderColor = '#f59e0b';
+        banner.style.borderLeftColor = '#fbbf24';
+        banner.style.boxShadow = '0 16px 48px rgba(0, 0, 0, 0.85), 0 0 28px rgba(245, 158, 11, 0.45)';
+        if (iconEl) iconEl.textContent = '⏱️';
+        if (titleEl) {
+            titleEl.textContent = '1-HOUR DOCUMENT END REMINDER';
+            titleEl.style.color = '#fbbf24';
+        }
+    }
+
+    const accentColor = isSecondAlarm ? '#fca5a5' : '#fde68a';
+    const headerColor = isSecondAlarm ? '#f87171' : '#fbbf24';
+    const thresholdHeadline = isSecondAlarm
+        ? `🚨 URGENT 2ND ALARM: Over 2 hours have passed since Document Start (${elapsedText})!`
+        : `⚠️ Over 1 hour has passed since Document Start (${elapsedText})!`;
+
     msg.innerHTML = `
         <div style="margin-bottom: 6px;">
-            <strong style="color: #fbbf24;">${escapeHtml(truck.queue)} &mdash; ${escapeHtml(truck.truck_number)}</strong>
+            <strong style="color: ${headerColor};">${escapeHtml(truck.queue)} &mdash; ${escapeHtml(truck.truck_number)}</strong>
             <span style="color: #cbd5e1; font-size: 12.5px;"> (${analystLabel})</span>
         </div>
-        <div style="color: #fde68a; font-weight: 800; margin-bottom: 6px;">
-            ⚠️ Over 1 hour has passed since Document Start (${elapsedText})!
+        <div style="color: ${accentColor}; font-weight: 800; margin-bottom: 6px;">
+            ${thresholdHeadline}
         </div>
         <div style="color: #cbd5e1; font-size: 12.5px;">
             This truck's SAP documentation is still open (Started: <strong>${escapeHtml(truck.sap_doc_start)}</strong>). If processing and printing are complete, <strong style="color: #ffffff;">please click "Document End Now" immediately</strong> so your Average Speed and SAP Stats stay accurate.
@@ -2309,6 +2342,9 @@ function showOverdueSapDocEndToast(truck, diffMinutes) {
 
     banner.style.display = 'block';
     playNotificationBeep();
+    if (isSecondAlarm) {
+        setTimeout(() => { playNotificationBeep(); }, 450);
+    }
 }
 
 function dismissOverdueSapDocEndToast() {
@@ -2325,6 +2361,7 @@ function check1HourOverdueSapDocEnd() {
 
     const now = Date.now();
     const ONE_HOUR_MINS = 60;
+    const TWO_HOURS_MINS = 120;
     const REMIND_COOLDOWN_MS = 5 * 60 * 1000; // Re-remind every 5 mins if still unended
 
     const overdue = [];
@@ -2335,7 +2372,8 @@ function check1HourOverdueSapDocEnd() {
         if (!startMs) return;
         const diffMins = Math.floor((now - startMs) / 60000);
         if (diffMins >= ONE_HOUR_MINS) {
-            overdue.push({ truck: t, diffMins });
+            const level = diffMins >= TWO_HOURS_MINS ? 2 : 1;
+            overdue.push({ truck: t, diffMins, level });
         }
     });
 
@@ -2344,14 +2382,16 @@ function check1HourOverdueSapDocEnd() {
         return;
     }
 
-    overdue.sort((a, b) => b.diffMins - a.diffMins);
+    overdue.sort((a, b) => (b.level - a.level) || (b.diffMins - a.diffMins));
     const top = overdue[0];
-    const lastShown = lastSapDocEndReminderAt[top.truck.id] || 0;
+    const prev = lastSapDocEndAlarmState[top.truck.id] || { level: 0, shownAt: 0 };
     const banner = document.getElementById('sapOverdueDocEndBanner');
     const isVisible = banner && banner.style.display === 'block';
-    if (!isVisible && (now - lastShown >= REMIND_COOLDOWN_MS)) {
-        lastSapDocEndReminderAt[top.truck.id] = now;
-        showOverdueSapDocEndToast(top.truck, top.diffMins);
+    const escalatedTo2nd = top.level > prev.level;
+
+    if (escalatedTo2nd || (!isVisible && (now - prev.shownAt >= REMIND_COOLDOWN_MS))) {
+        lastSapDocEndAlarmState[top.truck.id] = { level: top.level, shownAt: now };
+        showOverdueSapDocEndToast(top.truck, top.diffMins, top.level);
     }
 }
 
