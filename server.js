@@ -1861,18 +1861,19 @@ function rankGroupRowsObjective(groupRows, periodType = 'day') {
     const maxWeighted = Math.max(1, ...list.map(x => x.weighted));
     const maxDocs = Math.max(1, ...list.map(x => x.durs.length));
 
-    // NBA-style minimum volume qualification so low-volume outliers (e.g. 3 docs in a week) cannot win Week/Month honors
-    let minDocsRequired = 1;
+    // Strict NBA-style minimum volume qualification (no partial/low-volume week/day handouts)
+    let minDocsRequired = 3;
     if (periodType === 'day') {
-        minDocsRequired = Math.min(maxDocs, Math.max(2, Math.ceil(maxDocs * 0.30)));
+        minDocsRequired = Math.max(3, Math.ceil(maxDocs * 0.30));
     } else if (periodType === 'week') {
-        minDocsRequired = Math.min(maxDocs, Math.max(10, Math.ceil(maxDocs * 0.35)));
+        minDocsRequired = Math.max(10, Math.ceil(maxDocs * 0.35));
     } else if (periodType === 'month') {
-        minDocsRequired = Math.min(maxDocs, Math.max(25, Math.ceil(maxDocs * 0.40)));
+        minDocsRequired = Math.max(25, Math.ceil(maxDocs * 0.40));
     }
 
     const qualified = list.filter(x => x.durs.length >= minDocsRequired);
-    const pool = qualified.length > 0 ? qualified : list;
+    if (qualified.length === 0) return [];
+    const pool = qualified;
 
     return pool.map(x => {
         const cnt = x.durs.length;
@@ -2101,15 +2102,18 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
         const consistencyScore = clampScore(98 - Math.max(0, stdDev - 3) * 0.85, 68, 98);
         const expressScore = clampScore(65 + fastPct * 0.42, 65, 99);
 
-        const ovr = clampScore(
+        const rawOvr =
             speedScore * 0.30 +
             volumeScore * 0.25 +
             slaScore * 0.25 +
             consistencyScore * 0.10 +
-            expressScore * 0.10,
-            66,
-            99
-        );
+            expressScore * 0.10;
+
+        // Sample-size reliability adjustment: prevents low-volume accounts (e.g. 2-5 total docs)
+        // from outranking full-time analysts with 100-200+ completed docs
+        const minFullSample = maxTotalDocs >= 20 ? 15 : Math.min(maxTotalDocs, 5);
+        const reliability = minFullSample > 0 ? Math.min(1, totalDocs / minFullSample) : 1;
+        const ovr = clampScore(58 + (rawOvr - 58) * (0.35 + 0.65 * reliability), 55, 99);
 
         let tier = 'Developing';
         if (ovr >= 90) tier = 'Elite Performer';
@@ -2282,17 +2286,19 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
         // Compute cumulative honors tally across all recorded history (Day / Week / Month #1 wins)
         const globalHonorsTally = computeAllTimeHonorsTally(validRows);
 
-        // Compute Honors purely from objective SAP work stats with NBA-style minimum volume qualification
+        // Compute Honors purely from objective SAP work stats with strict minimum volume qualification
         const pickQualifiedWinner = (analystsList, periodType) => {
             const completed = (analystsList || []).filter(a => a.hasCompleted);
             if (!completed.length) return null;
             const maxDocs = Math.max(1, ...completed.map(a => a.totalDocs));
-            let minDocs = 1;
-            if (periodType === 'day') minDocs = Math.min(maxDocs, Math.max(2, Math.ceil(maxDocs * 0.30)));
-            else if (periodType === 'week') minDocs = Math.min(maxDocs, Math.max(10, Math.ceil(maxDocs * 0.35)));
-            else if (periodType === 'month') minDocs = Math.min(maxDocs, Math.max(25, Math.ceil(maxDocs * 0.40)));
+            let minDocs = 3;
+            if (periodType === 'day') minDocs = Math.max(3, Math.ceil(maxDocs * 0.30));
+            else if (periodType === 'week') minDocs = Math.max(10, Math.ceil(maxDocs * 0.35));
+            else if (periodType === 'month') minDocs = Math.max(25, Math.ceil(maxDocs * 0.40));
             const qualified = completed.filter(a => a.totalDocs >= minDocs);
-            return (qualified.length > 0 ? qualified : completed)[0];
+            if (qualified.length > 0) return qualified[0];
+            // Only allow fallback on current active day if shift just started
+            return periodType === 'day' ? completed[0] : null;
         };
 
         const dayStats = buildSapExecutiveStats(bestDayRows, globalHonorsTally);
