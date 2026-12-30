@@ -240,6 +240,7 @@ async function loadTodayData() {
         updateAlarmToggleButton();
         checkPendingRunnerReminders();
         check1HourOverdueDepartures();
+        check1HourOverdueSapDocEnd();
     } catch (err) {
         console.error('Error fetching dispatch data:', err);
     }
@@ -2248,7 +2249,114 @@ function checkPendingRunnerReminders() {
 
 // Check every 15 seconds so reminders trigger with zero delay
 setInterval(checkPendingRunnerReminders, 15 * 1000);
+// =============================================================
+// SAP OTC 1-HOUR PENDING DOCUMENT END REMINDER (100% Client-Side, 0 Bandwidth)
+// =============================================================
+const lastSapDocEndReminderAt = {};
+
+function parseSapTimeToTodayMs(timeStr, fallbackDateStr) {
+    if (!timeStr) return null;
+    const m = String(timeStr).trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if (!m) return null;
+    let hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const ss = m[3] ? parseInt(m[3], 10) : 0;
+    const ampm = m[4] ? m[4].toUpperCase() : null;
+    if (ampm === 'PM' && hh < 12) hh += 12;
+    if (ampm === 'AM' && hh === 12) hh = 0;
+
+    const phtToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+    const datePart = (fallbackDateStr && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDateStr)) ? fallbackDateStr : phtToday;
+    let ms = Date.parse(`${datePart}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}+08:00`);
+    if (Number.isNaN(ms)) return null;
+    // Handle midnight wrap (e.g. started 11:45 PM, checked at 12:50 AM next day)
+    if (ms > Date.now() + 5 * 60 * 1000) {
+        ms -= 24 * 60 * 60 * 1000;
+    }
+    return ms;
+}
+
+function showOverdueSapDocEndToast(truck, diffMinutes) {
+    const banner = document.getElementById('sapOverdueDocEndBanner');
+    const msg = document.getElementById('sapOverdueDocEndMessage');
+    const actionBtn = document.getElementById('sapOverdueDocEndActionBtn');
+    if (!banner || !msg) return;
+
+    const hours = Math.floor(diffMinutes / 60);
+    const mins = diffMinutes % 60;
+    const elapsedText = hours > 0 ? `${hours} hr and ${mins} min elapsed` : `${mins} min elapsed`;
+    const analystLabel = truck.sap_analyst ? `SAP Analyst: ${escapeHtml(truck.sap_analyst)}` : 'SAP OTC';
+
+    msg.innerHTML = `
+        <div style="margin-bottom: 6px;">
+            <strong style="color: #fbbf24;">${escapeHtml(truck.queue)} &mdash; ${escapeHtml(truck.truck_number)}</strong>
+            <span style="color: #cbd5e1; font-size: 12.5px;"> (${analystLabel})</span>
+        </div>
+        <div style="color: #fde68a; font-weight: 800; margin-bottom: 6px;">
+            ⚠️ Over 1 hour has passed since Document Start (${elapsedText})!
+        </div>
+        <div style="color: #cbd5e1; font-size: 12.5px;">
+            This truck's SAP documentation is still open (Started: <strong>${escapeHtml(truck.sap_doc_start)}</strong>). If processing and printing are complete, <strong style="color: #ffffff;">please click "Document End Now" immediately</strong> so your Average Speed and SAP Stats stay accurate.
+        </div>
+    `;
+
+    if (actionBtn) {
+        actionBtn.onclick = () => {
+            dismissOverdueSapDocEndToast();
+            openSapDocEndModal(truck.id);
+        };
+    }
+
+    banner.style.display = 'block';
+    playNotificationBeep();
+}
+
+function dismissOverdueSapDocEndToast() {
+    const banner = document.getElementById('sapOverdueDocEndBanner');
+    if (banner) banner.style.display = 'none';
+}
+
+function check1HourOverdueSapDocEnd() {
+    const user = window.currentUser || (typeof getAuthUser === 'function' ? getAuthUser() : null);
+    const role = String((user && user.role) || '').toLowerCase();
+    const uname = String((user && user.username) || '').toLowerCase();
+    if (role !== 'sapanalyst' && uname !== 'sapanalyst') return;
+    if (document.hidden) return;
+
+    const now = Date.now();
+    const ONE_HOUR_MINS = 60;
+    const REMIND_COOLDOWN_MS = 5 * 60 * 1000; // Re-remind every 5 mins if still unended
+
+    const overdue = [];
+    (todayTrucks || []).forEach(t => {
+        if (t.status === 'Departed' || t.status === 'Cancelled' || !!t.departed_time) return;
+        if (!t.sap_doc_start || t.sap_doc_end) return;
+        const startMs = parseSapTimeToTodayMs(t.sap_doc_start, t.date);
+        if (!startMs) return;
+        const diffMins = Math.floor((now - startMs) / 60000);
+        if (diffMins >= ONE_HOUR_MINS) {
+            overdue.push({ truck: t, diffMins });
+        }
+    });
+
+    if (overdue.length === 0) {
+        dismissOverdueSapDocEndToast();
+        return;
+    }
+
+    overdue.sort((a, b) => b.diffMins - a.diffMins);
+    const top = overdue[0];
+    const lastShown = lastSapDocEndReminderAt[top.truck.id] || 0;
+    const banner = document.getElementById('sapOverdueDocEndBanner');
+    const isVisible = banner && banner.style.display === 'block';
+    if (!isVisible && (now - lastShown >= REMIND_COOLDOWN_MS)) {
+        lastSapDocEndReminderAt[top.truck.id] = now;
+        showOverdueSapDocEndToast(top.truck, top.diffMins);
+    }
+}
+
 setInterval(check1HourOverdueDepartures, 15 * 1000);
+setInterval(check1HourOverdueSapDocEnd, 15 * 1000);
 
 function playNotificationBeep() {
     if (typeof isAudioMuted === 'function' && isAudioMuted()) return;
