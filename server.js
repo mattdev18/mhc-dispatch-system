@@ -1860,15 +1860,13 @@ function rankGroupRowsObjective(groupRows) {
     const maxWeighted = Math.max(1, ...list.map(x => x.weighted));
     return list.map(x => {
         const cnt = x.durs.length;
-        const sortedDurs = [...x.durs].sort((a, b) => a - b);
-        const med = computePercentile(sortedDurs, 0.5) ?? sortedDurs[0];
         const mean = x.durs.reduce((a, b) => a + b, 0) / cnt;
         const sla = (x.slaHits / cnt) * 100;
         const fast = (x.fastHits / cnt) * 100;
         const variance = x.durs.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / cnt;
         const sd = Math.sqrt(variance);
         const score =
-            clampScore(99 - Math.max(0, med - 8) * 1.1, 68, 99) * 0.30 +
+            clampScore(99 - Math.max(0, mean - 8) * 1.1, 68, 99) * 0.30 +
             clampScore(68 + (x.weighted / maxWeighted) * 31, 68, 99) * 0.25 +
             clampScore(62 + sla * 0.37, 62, 99) * 0.25 +
             clampScore(98 - Math.max(0, sd - 3) * 0.85, 68, 98) * 0.10 +
@@ -2074,9 +2072,9 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
         const remarksPct = a.overSlaTotal > 0 ? Number(((a.overSlaDocumented / a.overSlaTotal) * 100).toFixed(1)) : 100.0;
         const weightedDpg = gp > 0 ? (a.weightedSum / gp) : 0;
 
-        // Transparent 0-99 Executive Performance Sub-Scores (calibrated to real MHC plant turnaround data;
-        // uses median speed so a single extreme delay outlier never unfairly tanks an analyst's rating)
-        const speedScore = clampScore(99 - Math.max(0, medianMin - 8) * 1.1, 68, 99);
+        // Transparent 0-99 Executive Performance Sub-Scores (strictly based on Average Speed
+        // to enforce timely Document End discipline, calibrated to real MHC plant benchmarks)
+        const speedScore = clampScore(99 - Math.max(0, effMean - 8) * 1.1, 68, 99);
         const volumeScore = clampScore(68 + (weightedDpg / maxWeightedDpg) * 31, 68, 99);
         const slaScore = clampScore(62 + slaPct * 0.37, 62, 99);
         const consistencyScore = clampScore(98 - Math.max(0, stdDev - 3) * 0.85, 68, 98);
