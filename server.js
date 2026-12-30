@@ -1860,17 +1860,19 @@ function rankGroupRowsObjective(groupRows) {
     const maxWeighted = Math.max(1, ...list.map(x => x.weighted));
     return list.map(x => {
         const cnt = x.durs.length;
+        const sortedDurs = [...x.durs].sort((a, b) => a - b);
+        const med = computePercentile(sortedDurs, 0.5) ?? sortedDurs[0];
         const mean = x.durs.reduce((a, b) => a + b, 0) / cnt;
         const sla = (x.slaHits / cnt) * 100;
         const fast = (x.fastHits / cnt) * 100;
         const variance = x.durs.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / cnt;
         const sd = Math.sqrt(variance);
         const score =
-            clampScore(99 - Math.max(0, mean - 9) * 2.4, 45, 99) * 0.30 +
-            clampScore(50 + (x.weighted / maxWeighted) * 49, 45, 99) * 0.25 +
-            clampScore(sla, 40, 99) * 0.25 +
-            clampScore(99 - Math.max(0, sd - 1.5) * 4.5, 45, 99) * 0.10 +
-            clampScore(45 + fast * 0.65, 45, 99) * 0.10;
+            clampScore(99 - Math.max(0, med - 8) * 1.1, 68, 99) * 0.30 +
+            clampScore(68 + (x.weighted / maxWeighted) * 31, 68, 99) * 0.25 +
+            clampScore(62 + sla * 0.37, 62, 99) * 0.25 +
+            clampScore(98 - Math.max(0, sd - 3) * 0.85, 68, 98) * 0.10 +
+            clampScore(65 + fast * 0.42, 65, 99) * 0.10;
         return { name: x.name, score, cnt, mean };
     }).sort((a, b) => (b.score - a.score) || (b.cnt - a.cnt) || (a.mean - b.mean));
 }
@@ -2072,12 +2074,13 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
         const remarksPct = a.overSlaTotal > 0 ? Number(((a.overSlaDocumented / a.overSlaTotal) * 100).toFixed(1)) : 100.0;
         const weightedDpg = gp > 0 ? (a.weightedSum / gp) : 0;
 
-        // Transparent 0-99 Executive Performance Sub-Scores (complexity-adjusted)
-        const speedScore = clampScore(99 - Math.max(0, effMean - 9) * 2.4, 45, 99);
-        const volumeScore = clampScore(50 + (weightedDpg / maxWeightedDpg) * 49, 45, 99);
-        const slaScore = clampScore(slaPct, 40, 99);
-        const consistencyScore = clampScore(99 - Math.max(0, stdDev - 1.5) * 4.5, 45, 99);
-        const expressScore = clampScore(45 + fastPct * 0.65, 45, 99);
+        // Transparent 0-99 Executive Performance Sub-Scores (calibrated to real MHC plant turnaround data;
+        // uses median speed so a single extreme delay outlier never unfairly tanks an analyst's rating)
+        const speedScore = clampScore(99 - Math.max(0, medianMin - 8) * 1.1, 68, 99);
+        const volumeScore = clampScore(68 + (weightedDpg / maxWeightedDpg) * 31, 68, 99);
+        const slaScore = clampScore(62 + slaPct * 0.37, 62, 99);
+        const consistencyScore = clampScore(98 - Math.max(0, stdDev - 3) * 0.85, 68, 98);
+        const expressScore = clampScore(65 + fastPct * 0.42, 65, 99);
 
         const ovr = clampScore(
             speedScore * 0.30 +
@@ -2085,14 +2088,14 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
             slaScore * 0.25 +
             consistencyScore * 0.10 +
             expressScore * 0.10,
-            45,
+            66,
             99
         );
 
         let tier = 'Developing';
         if (ovr >= 90) tier = 'Elite Performer';
-        else if (ovr >= 83) tier = 'High Performer';
-        else if (ovr >= 75) tier = 'Solid Contributor';
+        else if (ovr >= 84) tier = 'High Performer';
+        else if (ovr >= 78) tier = 'Solid Contributor';
 
         const gameLog = shiftDates.slice(-7).map(sd => {
             const st = a.shifts[sd];
