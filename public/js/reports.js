@@ -180,6 +180,7 @@ function renderReportTable(trucks) {
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_sap || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_received_from_warehouse || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
+                <td style="color:#7c3aed;font-weight:700;">${escapeHtml(t.sap_manual_dr_recorder || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_start || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_end || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.remarks || '—')}</td>
@@ -208,7 +209,7 @@ function exportExcel() {
         "Priority", "Loading Door", "Arrival Time", "Called Time",
         "Times Called", "Loading Time", "Completed Time",
         "Doc Transfer to SAP", "Doc Received from WH",
-        "SAP Analyst / OTC", "SAP Doc Start", "SAP Doc End",
+        "SAP Analyst / OTC", "Recorder (Manual DR)", "SAP Doc Start", "SAP Doc End",
         "Remarks", "Doc Transfer to WH", "Departed Time",
         "Status", "Cancellation Reason"
     ];
@@ -216,7 +217,7 @@ function exportExcel() {
     const colWidths = [
         10, 12, 16, 20, 18, 20, 14, 18, 16, 16,
         12, 12, 12, 12, 10, 12, 14, 18, 18,
-        18, 12, 12, 24, 16, 14, 12, 22
+        18, 20, 12, 12, 24, 16, 14, 12, 22
     ];
 
     // ── Data rows ──
@@ -241,6 +242,7 @@ function exportExcel() {
         t.doc_transfer_to_sap || '',
         t.doc_received_from_warehouse || '',
         t.sap_analyst || '',
+        t.sap_manual_dr_recorder || '',
         t.sap_doc_start || '',
         t.sap_doc_end || '',
         t.remarks || '',
@@ -389,7 +391,7 @@ function exportCSV() {
         "Priority Category", "Loading Door", "Arrival Time", "Called Time",
         "Times Called", "Loading Time", "Completed Time",
         "Doc Transfer to SAP", "Doc Received from Warehouse",
-        "SAP Analyst / OTC", "SAP Doc Start", "SAP Doc End",
+        "SAP Analyst / OTC", "Recorder (Manual DR)", "SAP Doc Start", "SAP Doc End",
         "Remarks", "Doc Transfer to Warehouse", "Departed Time",
         "Current Status", "Cancellation Reason"
     ];
@@ -403,7 +405,7 @@ function exportCSV() {
         t.call_count ? `${t.call_count}x` : '1x',
         t.loading_time || '', t.completed_time || '',
         t.doc_transfer_to_sap || '', t.doc_received_from_warehouse || '',
-        t.sap_analyst || '', t.sap_doc_start || '', t.sap_doc_end || '',
+        t.sap_analyst || '', t.sap_manual_dr_recorder || '', t.sap_doc_start || '', t.sap_doc_end || '',
         t.remarks || '', t.doc_transfer_to_warehouse || '',
         t.departed_time || '', t.status, t.cancellation_reason || ''
     ]);

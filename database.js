@@ -160,6 +160,9 @@ async function initDB() {
                 last_active TIMESTAMPTZ DEFAULT NOW()
             )
         `);
+        await pool.query(`ALTER TABLE public.trucks ADD COLUMN IF NOT EXISTS sap_do_count INTEGER`);
+        await pool.query(`ALTER TABLE public.trucks ADD COLUMN IF NOT EXISTS sap_product_count INTEGER`);
+        await pool.query(`ALTER TABLE public.trucks ADD COLUMN IF NOT EXISTS sap_manual_dr_recorder TEXT`);
         console.log('--------------------------------------------------');
         console.log('Database initialized successfully.');
         console.log('Mode: Supabase PostgreSQL (Cloud)');
@@ -239,13 +242,23 @@ async function initDB() {
         'doc_transfer_to_warehouse',
         'doc_runner_dispatched',
         'doc_runner_received',
-        'warehouse_recorder'
+        'warehouse_recorder',
+        'sap_manual_dr_recorder'
     ];
 
     for (const col of sapColumns) {
         try {
             await client.execute(`ALTER TABLE trucks ADD COLUMN ${col} TEXT`);
             console.log(`[DB Migration] Added ${col} column to trucks table.`);
+        } catch (e) {
+            // Column already exists or table is already up to date
+        }
+    }
+
+    for (const numCol of ['sap_do_count', 'sap_product_count']) {
+        try {
+            await client.execute(`ALTER TABLE trucks ADD COLUMN ${numCol} INTEGER`);
+            console.log(`[DB Migration] Added ${numCol} column to trucks table.`);
         } catch (e) {
             // Column already exists or table is already up to date
         }

@@ -13,13 +13,18 @@ const { run, get, all, initDB, hashPassword, saveSession, getSession, deleteSess
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-    cors: { origin: '*' }
+    cors: { origin: '*' },
+    perMessageDeflate: { threshold: 512 },
+    pingInterval: 60000,
+    pingTimeout: 30000
 });
 
 // Versioned live RAM cache & ETag invalidation to slash Supabase queries and Render HTTP bandwidth
 const LIVE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes (instant invalidation on any write)
+const SAP_STATS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes shared snapshot cache (ultra-low Supabase egress)
 let liveDataVersion = 1;
 let sapLeaderboardVersion = 1;
+let sapStatsVersion = 1;
 const liveApiCache = {
     trucks: new Map(), // etag -> { etag, payload, ts }
     stats: null,       // { etag, payload, ts }
@@ -27,6 +32,12 @@ const liveApiCache = {
     reports: new Map() // key -> { payload, ts }
 };
 const sapLeaderboardCache = { daily: null, weekly: null, dailyTs: 0, weeklyTs: 0 };
+let sapStatsSnapshotCache = null; // { version, cycleDate, ts, payloads: { daily, weekly, monthly, all } }
+
+function invalidateSapStatsCache() {
+    sapStatsVersion++;
+    sapStatsSnapshotCache = null;
+}
 
 function invalidateSapLeaderboardCache() {
     sapLeaderboardVersion++;
@@ -58,6 +69,7 @@ io.emit = function (event, ...args) {
         invalidateLiveDataCache();
         if (event === 'queue_sequence_reset') {
             invalidateSapLeaderboardCache();
+            invalidateSapStatsCache();
         }
     }
     return _origIoEmit(event, ...args);
@@ -84,7 +96,7 @@ app.use((req, res, next) => {
     });
 
     // Only auth/mutation API endpoints bypass caching; read-only ETag endpoints permit 304 revalidation
-    const ETAG_READ_PATHS = ['/api/trucks', '/api/trucks/today', '/api/stats/today', '/api/sap-leaderboard'];
+    const ETAG_READ_PATHS = ['/api/trucks', '/api/trucks/today', '/api/stats/today', '/api/sap-leaderboard', '/api/sap-stats'];
     if (req.path.startsWith('/api')) {
         if (req.method === 'GET' && ETAG_READ_PATHS.includes(req.path)) {
             res.set('Cache-Control', 'private, no-cache, must-revalidate');
@@ -139,7 +151,7 @@ function clearLoginAttempts(key) {
     failedLoginAttempts.delete(key);
 }
 
-app.use(compression());
+app.use(compression({ level: 6, threshold: 512 }));
 
 // Static Files with ETag revalidation (`no-cache, must-revalidate` -> instant updates + 304 Not Modified),
 // and long-term immutable browser cache for static images/avatars/audio to save Render bandwidth
@@ -147,9 +159,9 @@ app.use(express.static(path.join(__dirname, 'public'), {
     maxAge: 0,
     etag: true,
     setHeaders: (res, filePath) => {
-        if (filePath.endsWith('.js') || filePath.endsWith('.html')) {
+        if (filePath.endsWith('.js') || filePath.endsWith('.html') || filePath.endsWith('.css')) {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-        } else if (/\.(png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|m4a)$/i.test(filePath)) {
+        } else if (/\.(png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|m4a|woff2?)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
         }
     }
@@ -217,7 +229,8 @@ const SCREEN_ACCESS = {
     display:  ['admin', 'dispatcher', 'warehouse', 'sapanalyst', 'guard'], // display.html — Live TV Queue (public)
     reports:  ['admin', 'sapanalyst', 'warehouse'],                         // reports.html — Reports & Logs (Admin, SAP, WH only)
     'sap-tv': ['admin', 'sapanalyst', 'dispatcher', 'warehouse', 'guard'],  // sap-tv.html — Live TV SAP Documentation
-    'sap-leaderboard': ['sapanalyst']                                       // sap-leaderboard.html — Strictly sapanalyst user ID only
+    'sap-leaderboard': ['sapanalyst'],                                      // sap-leaderboard.html — Strictly sapanalyst user ID only
+    'sap-stats': ['admin', 'sapanalyst']                                    // sap-stats.html — Executive SAP Performance Analytics (Admin & SAP Analyst)
 };
 
 // Saan dadalhin ang user pagkatapos mag-login
@@ -1041,6 +1054,9 @@ app.post('/api/trucks/:id/sap-flow', requirePermission('trucks:sap_flow'), async
             doc_transfer_to_sap,
             doc_received_from_warehouse,
             sap_analyst,
+            sap_manual_dr_recorder,
+            sap_do_count,
+            sap_product_count,
             sap_doc_start,
             sap_doc_end,
             remarks,
@@ -1065,12 +1081,86 @@ app.post('/api/trucks/:id/sap-flow', requirePermission('trucks:sap_flow'), async
         const values = [];
 
         if (doc_transfer_to_sap !== undefined)       { fields.push('doc_transfer_to_sap = ?');       values.push(doc_transfer_to_sap); }
-        if (doc_received_from_warehouse !== undefined){ fields.push('doc_received_from_warehouse = ?'); values.push(doc_received_from_warehouse); }
-        if (sap_analyst !== undefined)               { fields.push('sap_analyst = ?');               values.push(sap_analyst); }
-        if (sap_doc_start !== undefined)             { fields.push('sap_doc_start = ?');             values.push(sap_doc_start); }
-        if (sap_doc_end !== undefined)               { fields.push('sap_doc_end = ?');               values.push(sap_doc_end); }
+        if (doc_received_from_warehouse !== undefined) {
+            if (doc_received_from_warehouse && !(doc_transfer_to_sap || truck.doc_transfer_to_sap)) {
+                return res.status(400).json({ success: false, error: 'Please complete Step 1 (Transfer to SAP) first before Document Received.' });
+            }
+            fields.push('doc_received_from_warehouse = ?');
+            values.push(doc_received_from_warehouse);
+        }
+        if (sap_analyst !== undefined) {
+            if (sap_analyst && !truck.sap_analyst && !(doc_received_from_warehouse || truck.doc_received_from_warehouse)) {
+                return res.status(400).json({ success: false, error: 'Please complete Step 2 (Document Received) first before setting SAP Analyst.' });
+            }
+            fields.push('sap_analyst = ?');
+            values.push(sap_analyst);
+        }
+        if (sap_manual_dr_recorder !== undefined) {
+            if (sap_manual_dr_recorder && !truck.sap_manual_dr_recorder && !(sap_analyst || truck.sap_analyst)) {
+                return res.status(400).json({ success: false, error: 'Please complete Step 3 (Set Analyst) first before setting Manual DR Recorder.' });
+            }
+            fields.push('sap_manual_dr_recorder = ?');
+            values.push(String(sap_manual_dr_recorder || '').trim());
+        }
+        if (sap_do_count !== undefined) {
+            const parsedDo = parseInt(sap_do_count, 10);
+            if (!Number.isFinite(parsedDo) || parsedDo < 1 || parsedDo > 15) {
+                return res.status(400).json({ success: false, error: 'D.O. count must be a number between 1 and 15.' });
+            }
+            if (!truck.sap_do_count && !(sap_manual_dr_recorder || truck.sap_manual_dr_recorder)) {
+                return res.status(400).json({ success: false, error: 'Please complete Step 4 (Manual DR Recorder) first before setting D.O. Count.' });
+            }
+            fields.push('sap_do_count = ?');
+            values.push(parsedDo);
+        }
+        if (sap_product_count !== undefined) {
+            const parsedProd = parseInt(sap_product_count, 10);
+            if (!Number.isFinite(parsedProd) || parsedProd < 1 || parsedProd > 15) {
+                return res.status(400).json({ success: false, error: 'Product count must be a number between 1 and 15.' });
+            }
+            if (!truck.sap_product_count && !(sap_do_count || truck.sap_do_count)) {
+                return res.status(400).json({ success: false, error: 'Please complete Step 5 (D.O. Count) first before setting Products.' });
+            }
+            fields.push('sap_product_count = ?');
+            values.push(parsedProd);
+        }
+        if (sap_doc_start !== undefined) {
+            if (sap_doc_start) {
+                const effectiveAnalyst = sap_analyst !== undefined ? sap_analyst : truck.sap_analyst;
+                const effectiveDr = sap_manual_dr_recorder !== undefined ? sap_manual_dr_recorder : truck.sap_manual_dr_recorder;
+                const effectiveDo = sap_do_count !== undefined ? parseInt(sap_do_count, 10) : Number(truck.sap_do_count);
+                const effectiveProd = sap_product_count !== undefined ? parseInt(sap_product_count, 10) : Number(truck.sap_product_count);
+                if (!effectiveAnalyst || !effectiveDr || !effectiveDo || !effectiveProd) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'Please complete SAP Analyst, Manual DR Recorder, Number of D.O.\'s, and Number of Products first before starting documentation.'
+                    });
+                }
+            }
+            fields.push('sap_doc_start = ?');
+            values.push(sap_doc_start);
+        }
+        if (sap_doc_end !== undefined) {
+            if (sap_doc_end && !(sap_doc_start || truck.sap_doc_start)) {
+                return res.status(400).json({ success: false, error: 'Please complete Step 7 (Document Start) first before Document End.' });
+            }
+            fields.push('sap_doc_end = ?');
+            values.push(sap_doc_end);
+        }
         if (remarks !== undefined)                   { fields.push('remarks = ?');                   values.push(remarks); }
-        if (doc_transfer_to_warehouse !== undefined) { fields.push('doc_transfer_to_warehouse = ?'); values.push(doc_transfer_to_warehouse); }
+        if (doc_transfer_to_warehouse !== undefined) {
+            if (doc_transfer_to_warehouse) {
+                const effectiveDocEnd = sap_doc_end !== undefined ? sap_doc_end : truck.sap_doc_end;
+                if (!effectiveDocEnd) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'Please complete Document End first before transferring documents to Warehouse.'
+                    });
+                }
+            }
+            fields.push('doc_transfer_to_warehouse = ?');
+            values.push(doc_transfer_to_warehouse);
+        }
         if (doc_runner_dispatched !== undefined)     { fields.push('doc_runner_dispatched = ?');     values.push(doc_runner_dispatched); }
         if (doc_runner_received !== undefined)       { fields.push('doc_runner_received = ?');       values.push(doc_runner_received); }
 
@@ -1081,8 +1171,12 @@ app.post('/api/trucks/:id/sap-flow', requirePermission('trucks:sap_flow'), async
         values.push(id);
         await run(`UPDATE trucks SET ${fields.join(', ')} WHERE id = ?`, values);
 
-        // Invalidate SAP leaderboard memory cache whenever SAP fields update
+        // Invalidate SAP leaderboard memory cache whenever SAP fields update;
+        // only invalidate SAP executive stats snapshot when completed doc / D.O. / Products actually change
         invalidateSapLeaderboardCache();
+        if (sap_doc_end !== undefined || sap_do_count !== undefined || sap_product_count !== undefined || (sap_analyst !== undefined && truck.sap_doc_end)) {
+            invalidateSapStatsCache();
+        }
 
         const updatedTruck = await get(`SELECT * FROM trucks WHERE id = ?`, [id]);
         io.emit('truck_status_changed', updatedTruck);
@@ -1671,6 +1765,603 @@ app.get('/api/sap-leaderboard', requireAuth, async (req, res) => {
     }
 });
 
+// -------------------------------------------------------------
+// EXECUTIVE SAP ANALYST PERFORMANCE STATISTICS API (Admin & SAP Analyst)
+// 100% live & historical database aggregation, zero game references,
+// 10-min write-invalidated RAM cache + ETag 304 for ultra-low Supabase egress
+// -------------------------------------------------------------
+function getShiftCycleDateFromRow(row) {
+    const rawTs = row.arrival_timestamp || row.created_at;
+    if (rawTs) {
+        const ms = Date.parse(rawTs);
+        if (!Number.isNaN(ms)) {
+            const shifted = new Date(ms - 15 * 60 * 60 * 1000);
+            return new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Manila',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            }).format(shifted);
+        }
+    }
+    const d = String(row.date || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : getTodayString(15);
+}
+
+function computePercentile(sortedArr, p) {
+    if (!sortedArr.length) return null;
+    const idx = (sortedArr.length - 1) * p;
+    const lo = Math.floor(idx);
+    const hi = Math.ceil(idx);
+    if (lo === hi) return sortedArr[lo];
+    return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
+}
+
+function clampScore(val, min = 40, max = 99) {
+    return Math.round(Math.max(min, Math.min(max, val)));
+}
+
+// Determine Freight Order complexity strictly from logged D.O. & Product counts (1-15)
+// using combined Load Index = (D.O. * 2) + Products:
+//   Light (1-4) -> <= 7m | Standard (5-8) -> <= 10m | Medium (9-17) -> <= 15m | Heavy (18+) -> <= 25m
+// Older records without D.O./Product counts use the neutral 15m baseline.
+function classifyFreightOrderComplexity(row) {
+    const doCnt = Number(row.sap_do_count) || 0;
+    const prodCnt = Number(row.sap_product_count) || 0;
+
+    if (doCnt > 0 || prodCnt > 0) {
+        const effDo = doCnt || 1;
+        const effProd = prodCnt || 1;
+        const loadIndex = (effDo * 2) + effProd;
+        if (loadIndex >= 18) {
+            return { tier: 'heavy', onTimeTarget: 25.0, fastTarget: 15.0, weight: 1.5 };
+        }
+        if (loadIndex >= 9) {
+            return { tier: 'medium', onTimeTarget: 15.0, fastTarget: 10.0, weight: 1.25 };
+        }
+        if (loadIndex >= 5) {
+            return { tier: 'standard', onTimeTarget: 10.0, fastTarget: 7.0, weight: 1.1 };
+        }
+        return { tier: 'light', onTimeTarget: 7.0, fastTarget: 5.0, weight: 1.0 };
+    }
+
+    return { tier: null, onTimeTarget: 15.0, fastTarget: 10.0, weight: 1.0 };
+}
+
+function getWeekBucketKey(dateStr) {
+    const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return String(dateStr || '');
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    const dayNum = d.getUTCDay() || 7; // Monday=1 .. Sunday=7
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function rankGroupRowsObjective(groupRows) {
+    const byName = {};
+    (groupRows || []).forEach(r => {
+        const n = String(r.sap_analyst || '').trim();
+        const s = parseTimeStrToMinsServer(r.sap_doc_start);
+        const e = parseTimeStrToMinsServer(r.sap_doc_end);
+        if (!n || s === null || e === null) return;
+        let diff = e - s;
+        if (diff < 0) diff += 1440;
+        if (diff < 0.1 || diff > 360) return;
+        const cx = classifyFreightOrderComplexity(r);
+        if (!byName[n]) byName[n] = { name: n, durs: [], slaHits: 0, fastHits: 0, weighted: 0 };
+        byName[n].durs.push(diff);
+        byName[n].weighted += cx.weight;
+        if (diff <= cx.onTimeTarget) byName[n].slaHits++;
+        if (diff <= cx.fastTarget) byName[n].fastHits++;
+    });
+    const list = Object.values(byName);
+    const maxWeighted = Math.max(1, ...list.map(x => x.weighted));
+    return list.map(x => {
+        const cnt = x.durs.length;
+        const mean = x.durs.reduce((a, b) => a + b, 0) / cnt;
+        const sla = (x.slaHits / cnt) * 100;
+        const fast = (x.fastHits / cnt) * 100;
+        const variance = x.durs.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / cnt;
+        const sd = Math.sqrt(variance);
+        const score =
+            clampScore(99 - Math.max(0, mean - 9) * 2.4, 45, 99) * 0.30 +
+            clampScore(50 + (x.weighted / maxWeighted) * 49, 45, 99) * 0.25 +
+            clampScore(sla, 40, 99) * 0.25 +
+            clampScore(99 - Math.max(0, sd - 1.5) * 4.5, 45, 99) * 0.10 +
+            clampScore(45 + fast * 0.65, 45, 99) * 0.10;
+        return { name: x.name, score, cnt, mean };
+    }).sort((a, b) => (b.score - a.score) || (b.cnt - a.cnt) || (a.mean - b.mean));
+}
+
+function computeAllTimeHonorsTally(allValidRows) {
+    const byDay = {};
+    const byWeek = {};
+    const byMonth = {};
+    (allValidRows || []).forEach(r => {
+        if (!r.sap_doc_start || !r.sap_doc_end) return;
+        const sd = getShiftCycleDateFromRow(r);
+        const wk = getWeekBucketKey(sd);
+        const mo = sd.slice(0, 7);
+        if (!byDay[sd]) byDay[sd] = [];
+        if (!byWeek[wk]) byWeek[wk] = [];
+        if (!byMonth[mo]) byMonth[mo] = [];
+        byDay[sd].push(r);
+        byWeek[wk].push(r);
+        byMonth[mo].push(r);
+    });
+
+    const dayWins = {};
+    const weekWins = {};
+    const monthWins = {};
+    const podiums = {};
+
+    Object.values(byDay).forEach(rows => {
+        const ranked = rankGroupRowsObjective(rows);
+        ranked.forEach((item, idx) => {
+            if (idx === 0) dayWins[item.name] = (dayWins[item.name] || 0) + 1;
+            if (idx < 3) podiums[item.name] = (podiums[item.name] || 0) + 1;
+        });
+    });
+    Object.values(byWeek).forEach(rows => {
+        const ranked = rankGroupRowsObjective(rows);
+        if (ranked[0]) weekWins[ranked[0].name] = (weekWins[ranked[0].name] || 0) + 1;
+    });
+    Object.values(byMonth).forEach(rows => {
+        const ranked = rankGroupRowsObjective(rows);
+        if (ranked[0]) monthWins[ranked[0].name] = (monthWins[ranked[0].name] || 0) + 1;
+    });
+
+    return { dayWins, weekWins, monthWins, podiums };
+}
+
+function buildSapExecutiveStats(rows, honorsTally = null) {
+    const byAnalyst = {};
+    const byShift = {};
+
+    (rows || []).forEach(r => {
+        const name = String(r.sap_analyst || '').trim();
+        if (!name) return;
+        const shiftDate = getShiftCycleDateFromRow(r);
+
+        if (!byAnalyst[name]) {
+            byAnalyst[name] = {
+                name,
+                rawDurs: [],
+                effDurs: [],
+                inProgress: 0,
+                slaHits: 0,
+                fastHits: 0,
+                weightedSum: 0,
+                totalDos: 0,
+                totalProducts: 0,
+                doTruckCount: 0,
+                prodTruckCount: 0,
+                doLoggedMins: 0,
+                doLoggedCount: 0,
+                tiers: { heavy: [], medium: [], standard: [], light: [] },
+                overSlaTotal: 0,
+                overSlaDocumented: 0,
+                shifts: {} // shiftDate -> { docs, effSum, slaHits }
+            };
+        }
+
+        const rec = byAnalyst[name];
+        const isCompleted = !!(r.sap_doc_start && r.sap_doc_end);
+        if (isCompleted) {
+            const s = parseTimeStrToMinsServer(r.sap_doc_start);
+            const e = parseTimeStrToMinsServer(r.sap_doc_end);
+            if (s === null || e === null) return;
+            let diff = e - s;
+            if (diff < 0) diff += 1440;
+            if (diff < 0.1 || diff > 360) return;
+
+            const cx = classifyFreightOrderComplexity(r);
+            const hasNote = !!(r.remarks && String(r.remarks).trim().length >= 3);
+            const isSla = diff <= cx.onTimeTarget;
+            const isFast = diff <= cx.fastTarget;
+
+            rec.rawDurs.push(diff);
+            rec.effDurs.push(diff);
+            rec.weightedSum += cx.weight;
+            if (cx.tier && rec.tiers[cx.tier]) rec.tiers[cx.tier].push(diff);
+
+            const doCnt = Number(r.sap_do_count) || 0;
+            const prodCnt = Number(r.sap_product_count) || 0;
+            if (doCnt > 0) {
+                rec.totalDos += doCnt;
+                rec.doTruckCount++;
+                rec.doLoggedMins += diff;
+                rec.doLoggedCount += doCnt;
+            }
+            if (prodCnt > 0) {
+                rec.totalProducts += prodCnt;
+                rec.prodTruckCount++;
+            }
+
+            if (isSla) rec.slaHits++;
+            if (isFast) rec.fastHits++;
+            if (!isSla) {
+                rec.overSlaTotal++;
+                if (hasNote) rec.overSlaDocumented++;
+            }
+
+            if (!rec.shifts[shiftDate]) {
+                rec.shifts[shiftDate] = { docs: 0, effSum: 0, slaHits: 0 };
+            }
+            rec.shifts[shiftDate].docs++;
+            rec.shifts[shiftDate].effSum += diff;
+            if (isSla) rec.shifts[shiftDate].slaHits++;
+
+            if (!byShift[shiftDate]) byShift[shiftDate] = [];
+            byShift[shiftDate].push(r);
+        } else if (r.status !== 'Departed' && r.status !== 'Cancelled') {
+            rec.inProgress++;
+        }
+    });
+
+    // Historical shift #1 wins (Day / Week / Month) & Top-3 podiums
+    const tally = honorsTally || computeAllTimeHonorsTally(rows);
+    const dayWins = tally.dayWins || {};
+    const weekWins = tally.weekWins || {};
+    const monthWins = tally.monthWins || {};
+    const podiums = tally.podiums || {};
+
+    const list = Object.values(byAnalyst).filter(a => a.effDurs.length > 0 || a.inProgress > 0);
+    const maxWeightedDpg = Math.max(
+        1,
+        ...list.map(a => {
+            const gp = Object.keys(a.shifts).length || 1;
+            return a.weightedSum / gp;
+        })
+    );
+
+    const analysts = list.map(a => {
+        const totalDocs = a.effDurs.length;
+        const shiftDates = Object.keys(a.shifts).sort();
+        const gp = shiftDates.length;
+        const dpg = gp > 0 ? totalDocs / gp : 0;
+
+        if (totalDocs === 0) {
+            return {
+                name: a.name,
+                hasCompleted: false,
+                totalDocs: 0,
+                inProgress: a.inProgress,
+                gp: 0,
+                dpg: 0,
+                avgMin: null,
+                rawAvgMin: null,
+                medianMin: null,
+                p90Min: null,
+                bestMin: null,
+                stdDev: null,
+                netScore: null,
+                slaPct: 0,
+                fastPct: 0,
+                urgentDocs: 0,
+                clutchPct: null,
+                overSlaTotal: 0,
+                remarksPct: null,
+                dayWins: 0,
+                weekWins: 0,
+                monthWins: 0,
+                podiums: 0,
+                ovr: 0,
+                tier: 'In Progress',
+                attrs: { Speed: 0, Volume: 0, SLA: 0, Consistency: 0, Express: 0 },
+                gameLog: []
+            };
+        }
+
+        const sortedEff = [...a.effDurs].sort((x, y) => x - y);
+        const sortedRaw = [...a.rawDurs].sort((x, y) => x - y);
+        const effMean = a.effDurs.reduce((x, y) => x + y, 0) / totalDocs;
+        const rawMean = a.rawDurs.reduce((x, y) => x + y, 0) / totalDocs;
+        const medianMin = computePercentile(sortedRaw, 0.5);
+        const p90Min = computePercentile(sortedRaw, 0.9);
+        const bestMin = sortedRaw[0];
+
+        const variance = a.effDurs.reduce((acc, v) => acc + Math.pow(v - effMean, 2), 0) / totalDocs;
+        const stdDev = Math.sqrt(variance);
+        const netScore = Math.max(1.0, effMean - totalDocs * 0.3);
+
+        const slaPct = (a.slaHits / totalDocs) * 100;
+        const fastPct = (a.fastHits / totalDocs) * 100;
+        const remarksPct = a.overSlaTotal > 0 ? Number(((a.overSlaDocumented / a.overSlaTotal) * 100).toFixed(1)) : 100.0;
+        const weightedDpg = gp > 0 ? (a.weightedSum / gp) : 0;
+
+        // Transparent 0-99 Executive Performance Sub-Scores (complexity-adjusted)
+        const speedScore = clampScore(99 - Math.max(0, effMean - 9) * 2.4, 45, 99);
+        const volumeScore = clampScore(50 + (weightedDpg / maxWeightedDpg) * 49, 45, 99);
+        const slaScore = clampScore(slaPct, 40, 99);
+        const consistencyScore = clampScore(99 - Math.max(0, stdDev - 1.5) * 4.5, 45, 99);
+        const expressScore = clampScore(45 + fastPct * 0.65, 45, 99);
+
+        const ovr = clampScore(
+            speedScore * 0.30 +
+            volumeScore * 0.25 +
+            slaScore * 0.25 +
+            consistencyScore * 0.10 +
+            expressScore * 0.10,
+            45,
+            99
+        );
+
+        let tier = 'Developing';
+        if (ovr >= 90) tier = 'Elite Performer';
+        else if (ovr >= 83) tier = 'High Performer';
+        else if (ovr >= 75) tier = 'Solid Contributor';
+
+        const gameLog = shiftDates.slice(-7).map(sd => {
+            const st = a.shifts[sd];
+            return {
+                shiftDate: sd,
+                docs: st.docs,
+                avgMin: Number((st.effSum / st.docs).toFixed(1)),
+                slaPct: Number(((st.slaHits / st.docs) * 100).toFixed(1))
+            };
+        });
+
+        const avgTier = arr => arr.length > 0 ? Number((arr.reduce((x, y) => x + y, 0) / arr.length).toFixed(1)) : null;
+
+        return {
+            name: a.name,
+            hasCompleted: true,
+            totalDocs,
+            inProgress: a.inProgress,
+            gp,
+            dpg: Number(dpg.toFixed(1)),
+            totalDos: a.totalDos,
+            totalProducts: a.totalProducts,
+            avgDoPerTruck: a.doTruckCount > 0 ? Number((a.totalDos / a.doTruckCount).toFixed(1)) : null,
+            avgProdPerTruck: a.prodTruckCount > 0 ? Number((a.totalProducts / a.prodTruckCount).toFixed(1)) : null,
+            avgMinPerDo: a.doLoggedCount > 0 ? Number((a.doLoggedMins / a.doLoggedCount).toFixed(1)) : null,
+            tiers: {
+                heavy: { count: a.tiers.heavy.length, avgMin: avgTier(a.tiers.heavy) },
+                medium: { count: a.tiers.medium.length, avgMin: avgTier(a.tiers.medium) },
+                standard: { count: a.tiers.standard.length, avgMin: avgTier(a.tiers.standard) },
+                light: { count: a.tiers.light.length, avgMin: avgTier(a.tiers.light) }
+            },
+            avgMin: Number(effMean.toFixed(1)),
+            rawAvgMin: Number(rawMean.toFixed(1)),
+            medianMin: Number(medianMin.toFixed(1)),
+            p90Min: Number(p90Min.toFixed(1)),
+            bestMin: Number(bestMin.toFixed(1)),
+            stdDev: Number(stdDev.toFixed(1)),
+            netScore: Number(netScore.toFixed(1)),
+            slaPct: Number(slaPct.toFixed(1)),
+            fastPct: Number(fastPct.toFixed(1)),
+            overSlaTotal: a.overSlaTotal,
+            remarksPct,
+            dayWins: dayWins[a.name] || 0,
+            weekWins: weekWins[a.name] || 0,
+            monthWins: monthWins[a.name] || 0,
+            podiums: podiums[a.name] || 0,
+            ovr,
+            tier,
+            attrs: {
+                Speed: speedScore,
+                Workload: volumeScore,
+                'On-Time': slaScore,
+                Consistency: consistencyScore,
+                'Fast-Track': expressScore
+            },
+            gameLog
+        };
+    }).sort((a, b) => {
+        if (a.hasCompleted && !b.hasCompleted) return -1;
+        if (!a.hasCompleted && b.hasCompleted) return 1;
+        return (b.ovr - a.ovr) || (b.totalDocs - a.totalDocs) || ((a.avgMin ?? 999) - (b.avgMin ?? 999));
+    });
+
+    const completedAnalysts = analysts.filter(a => a.hasCompleted);
+    const allEff = list.flatMap(a => a.effDurs);
+    const allRaw = list.flatMap(a => a.rawDurs);
+    const totalDocsAll = allEff.length;
+    const teamAvgMin = totalDocsAll > 0 ? Number((allEff.reduce((x, y) => x + y, 0) / totalDocsAll).toFixed(1)) : null;
+    const teamRawAvgMin = totalDocsAll > 0 ? Number((allRaw.reduce((x, y) => x + y, 0) / totalDocsAll).toFixed(1)) : null;
+    const teamSlaHits = list.reduce((acc, a) => acc + a.slaHits, 0);
+    const teamFastHits = list.reduce((acc, a) => acc + a.fastHits, 0);
+
+    return {
+        analysts,
+        teamSummary: {
+            activeAnalysts: completedAnalysts.length,
+            totalDocs: totalDocsAll,
+            totalShifts: Object.keys(byShift).length,
+            avgMin: teamAvgMin,
+            rawAvgMin: teamRawAvgMin,
+            slaPct: totalDocsAll > 0 ? Number(((teamSlaHits / totalDocsAll) * 100).toFixed(1)) : 0,
+            fastPct: totalDocsAll > 0 ? Number(((teamFastHits / totalDocsAll) * 100).toFixed(1)) : 0
+        }
+    };
+}
+
+app.get('/api/sap-stats', requireAuth, async (req, res) => {
+    try {
+        const userRole = String(req.user.role || '').toLowerCase();
+        const userName = String(req.user.username || '').toLowerCase();
+        const isAuthorized = userRole === 'admin' || userRole === 'sapanalyst' || userName === 'sapanalyst';
+        if (!isAuthorized) {
+            return res.status(403).json({ success: false, error: 'Access Denied: Authorized for Admin and SAP Analyst only.' });
+        }
+
+        const allowedRanges = new Set(['daily', 'weekly', 'monthly', 'all']);
+        const range = allowedRanges.has(String(req.query.range || '').toLowerCase())
+            ? String(req.query.range).toLowerCase()
+            : 'monthly';
+
+        const cycleToday = getTodayString(15);
+        const actualToday = getActualDateString();
+        const etag = `"sapstats-v${sapStatsVersion}-${range}-${cycleToday}"`;
+
+        res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+        res.setHeader('ETag', etag);
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end();
+        }
+
+        const now = Date.now();
+        if (
+            sapStatsSnapshotCache &&
+            sapStatsSnapshotCache.version === sapStatsVersion &&
+            sapStatsSnapshotCache.cycleDate === cycleToday &&
+            (now - sapStatsSnapshotCache.ts < SAP_STATS_CACHE_TTL_MS) &&
+            sapStatsSnapshotCache.payloads[range]
+        ) {
+            return res.json(sapStatsSnapshotCache.payloads[range]);
+        }
+
+        // ONE ultra-lean query for completed SAP docs only (8 minimal columns),
+        // shared across ALL 4 timeframes in RAM for 30 mins (near-zero Supabase egress)
+        const allRows = await all(
+            `SELECT date, sap_analyst, sap_do_count, sap_product_count, sap_doc_start, sap_doc_end, remarks, arrival_timestamp
+             FROM trucks
+             WHERE sap_analyst IS NOT NULL
+               AND sap_doc_start IS NOT NULL
+               AND sap_doc_end IS NOT NULL
+               AND (status IS NULL OR status != 'Cancelled')`
+        );
+        const validRows = allRows.filter(r => r.sap_analyst && String(r.sap_analyst).trim().length > 0);
+
+        const weekStart = getDateDaysAgo(6);
+        const monthPrefix = actualToday.slice(0, 7); // YYYY-MM
+        const thirtyDaysAgo = getDateDaysAgo(29);
+
+        // Partition rows by shift cycle date
+        const dailyRowsCurrent = validRows.filter(r => getShiftCycleDateFromRow(r) === cycleToday);
+        const weeklyRows = validRows.filter(r => getShiftCycleDateFromRow(r) >= weekStart);
+        let monthlyRows = validRows.filter(r => getShiftCycleDateFromRow(r).startsWith(monthPrefix));
+        let monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'Asia/Manila' }).format(new Date());
+        if (monthlyRows.filter(r => r.sap_doc_start && r.sap_doc_end).length === 0) {
+            monthlyRows = validRows.filter(r => getShiftCycleDateFromRow(r) >= thirtyDaysAgo);
+            monthLabel = 'Past 30 Days';
+        }
+
+        // Determine Best SAP of the Day (current shift, or fallback to latest shift with completed docs)
+        let bestDayShiftDate = cycleToday;
+        let bestDayIsFallback = false;
+        let bestDayRows = dailyRowsCurrent;
+        if (bestDayRows.filter(r => r.sap_doc_start && r.sap_doc_end).length === 0) {
+            const completedShiftDates = [...new Set(
+                validRows
+                    .filter(r => r.sap_doc_start && r.sap_doc_end)
+                    .map(r => getShiftCycleDateFromRow(r))
+            )].sort();
+            if (completedShiftDates.length > 0) {
+                bestDayShiftDate = completedShiftDates[completedShiftDates.length - 1];
+                bestDayRows = validRows.filter(r => getShiftCycleDateFromRow(r) === bestDayShiftDate);
+                bestDayIsFallback = true;
+            }
+        }
+
+        // Compute cumulative honors tally across all recorded history (Day / Week / Month #1 wins)
+        const globalHonorsTally = computeAllTimeHonorsTally(validRows);
+
+        // Compute Honors purely from objective SAP work stats (OVR, Total Docs, Avg Time)
+        const dayStats = buildSapExecutiveStats(bestDayRows, globalHonorsTally);
+        const dayWinner = dayStats.analysts.find(a => a.hasCompleted) || null;
+        const bestOfDay = dayWinner
+            ? {
+                name: dayWinner.name,
+                shiftDate: bestDayShiftDate,
+                isFallback: bestDayIsFallback,
+                docs: dayWinner.totalDocs,
+                avgMin: dayWinner.avgMin,
+                slaPct: dayWinner.slaPct,
+                ovr: dayWinner.ovr
+            }
+            : null;
+
+        const weekStats = buildSapExecutiveStats(weeklyRows, globalHonorsTally);
+        const weekWinner = weekStats.analysts.find(a => a.hasCompleted) || null;
+        const analystOfWeek = weekWinner
+            ? {
+                name: weekWinner.name,
+                periodLabel: `${weekStart} to ${actualToday}`,
+                docs: weekWinner.totalDocs,
+                dpg: weekWinner.dpg,
+                avgMin: weekWinner.avgMin,
+                slaPct: weekWinner.slaPct,
+                ovr: weekWinner.ovr
+            }
+            : null;
+
+        const monthStats = buildSapExecutiveStats(monthlyRows, globalHonorsTally);
+        const monthWinner = monthStats.analysts.find(a => a.hasCompleted) || null;
+        const mvpOfMonth = monthWinner
+            ? {
+                name: monthWinner.name,
+                periodLabel: monthLabel,
+                docs: monthWinner.totalDocs,
+                dpg: monthWinner.dpg,
+                avgMin: monthWinner.avgMin,
+                slaPct: monthWinner.slaPct,
+                dayWins: monthWinner.dayWins,
+                ovr: monthWinner.ovr
+            }
+            : null;
+
+        // Pre-build all 4 timeframe payloads from the single query so switching tabs costs 0 DB queries
+        const allDates = validRows.map(r => getShiftCycleDateFromRow(r)).sort();
+        const allLabel = allDates.length > 0 ? `All-Time (${allDates[0]} – ${allDates[allDates.length - 1]})` : 'All-Time';
+        const allStats = buildSapExecutiveStats(validRows, globalHonorsTally);
+        const generatedAt = new Date().toISOString();
+        const honors = { bestOfDay, analystOfWeek, mvpOfMonth };
+
+        const payloads = {
+            daily: {
+                success: true,
+                range: 'daily',
+                rangeLabel: bestDayIsFallback ? `Latest Shift (${bestDayShiftDate})` : `Current Shift (${cycleToday})`,
+                cycleDate: cycleToday,
+                generatedAt,
+                honors,
+                teamSummary: dayStats.teamSummary,
+                analysts: dayStats.analysts
+            },
+            weekly: {
+                success: true,
+                range: 'weekly',
+                rangeLabel: `Past 7 Days (${weekStart} – ${actualToday})`,
+                cycleDate: cycleToday,
+                generatedAt,
+                honors,
+                teamSummary: weekStats.teamSummary,
+                analysts: weekStats.analysts
+            },
+            monthly: {
+                success: true,
+                range: 'monthly',
+                rangeLabel: monthLabel,
+                cycleDate: cycleToday,
+                generatedAt,
+                honors,
+                teamSummary: monthStats.teamSummary,
+                analysts: monthStats.analysts
+            },
+            all: {
+                success: true,
+                range: 'all',
+                rangeLabel: allLabel,
+                cycleDate: cycleToday,
+                generatedAt,
+                honors,
+                teamSummary: allStats.teamSummary,
+                analysts: allStats.analysts
+            }
+        };
+
+        sapStatsSnapshotCache = { version: sapStatsVersion, cycleDate: cycleToday, ts: now, payloads };
+        res.json(payloads[range]);
+    } catch (err) {
+        console.error('/api/sap-stats error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // API: Spend / Deduct Ultimate Points When Analyst Unleashes Ultimate (SAP Analyst Only)
 app.post('/api/sap-leaderboard/spend-points', requireAuth, async (req, res) => {
     try {
@@ -1923,6 +2614,7 @@ app.get('/driver', (req, res) => res.sendFile('display.html', { root: PUBLIC_DIR
 app.get('/reports', (req, res) => res.sendFile('reports.html', { root: PUBLIC_DIR }));
 app.get('/sap-tv', (req, res) => res.sendFile('sap-tv.html', { root: PUBLIC_DIR }));
 app.get('/sap-leaderboard', (req, res) => res.sendFile('sap-leaderboard.html', { root: PUBLIC_DIR }));
+app.get('/sap-stats', (req, res) => res.sendFile('sap-stats.html', { root: PUBLIC_DIR }));
 
 // WebSockets connection
 io.on('connection', (socket) => {

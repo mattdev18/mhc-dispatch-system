@@ -390,8 +390,8 @@ document.addEventListener('click', () => {
     }
 }, { once: true });
 
-// Initial Load & Heartbeat (180s fallback, paused when hidden; Socket.IO pushes live updates instantly)
+// Initial Load & Heartbeat (10-min fallback, paused when hidden; Socket.IO pushes live updates instantly)
 fetchQueueData();
 setInterval(() => {
     if (!document.hidden) fetchQueueData();
-}, 180000);
+}, 600000);

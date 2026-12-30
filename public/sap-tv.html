@@ -1889,7 +1889,7 @@
             sapTvSyncTimer = setTimeout(() => {
                 sapTvSyncTimer = null;
                 fetchSapQueue();
-            }, 250);
+            }, 1500);
         }
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && sapTvSyncPendingHidden) {
@@ -1899,10 +1899,7 @@
         });
 
         socket.on('connect', fetchSapQueue);
-        socket.on('queue_updated', scheduleFetchSapQueue);
         socket.on('truck_status_changed', scheduleFetchSapQueue);
-        socket.on('truck_registered', scheduleFetchSapQueue);
-        socket.on('truck_called', scheduleFetchSapQueue);
         socket.on('sap_docs_transferred_to_warehouse', scheduleFetchSapQueue);
         socket.on('runner_dispatched', scheduleFetchSapQueue);
         socket.on('runner_docs_received', scheduleFetchSapQueue);
@@ -1919,7 +1916,7 @@
         fetchSapQueue();
         setInterval(() => {
             if (!document.hidden) fetchSapQueue();
-        }, 180000); // 180s fallback, paused when hidden (Socket.IO pushes live real-time updates instantly)
+        }, 600000); // 10-min fallback, paused when hidden (Socket.IO pushes live real-time updates instantly)
 
         window.addEventListener('resize', () => {
             const table = document.querySelector('.qtab');

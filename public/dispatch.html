@@ -1514,6 +1514,58 @@
         </div>
     </div>
 
+    <!-- Modal 5B: SAP D.O. Count Selector (1-15) -->
+    <div class="modal" id="sapDoCountModal">
+        <div class="modal-content" style="max-width: 440px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+                <span style="font-size: 24px;">📄</span>
+                <h3 style="color: #0369a1; margin: 0; font-size: 18px;" id="sapDoCountModalTitle">Select Number of D.O.</h3>
+            </div>
+            <p style="color: #475569; font-size: 13.5px; margin-bottom: 14px;">Select how many Delivery Orders (D.O.) are included in this Freight Order:</p>
+            <div id="sapDoCountTruckInfo" style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;color:#0369a1;text-align:center;margin-bottom:14px;"></div>
+            <div id="sapDoCountButtons" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:18px;"></div>
+            <div style="display: flex; justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="closeSapDoCountModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 5C: SAP Product Count Selector (1-15) -->
+    <div class="modal" id="sapProductCountModal">
+        <div class="modal-content" style="max-width: 440px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+                <span style="font-size: 24px;">📦</span>
+                <h3 style="color: #047857; margin: 0; font-size: 18px;" id="sapProductCountModalTitle">Select Number of Products</h3>
+            </div>
+            <p style="color: #475569; font-size: 13.5px; margin-bottom: 14px;">Select how many Products / line items are loaded on this Freight Order:</p>
+            <div id="sapProductCountTruckInfo" style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;color:#047857;text-align:center;margin-bottom:14px;"></div>
+            <div id="sapProductCountButtons" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:18px;"></div>
+            <div style="display: flex; justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="closeSapProductCountModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 5D: Recorder (Manual DR) Confirmation -->
+    <div class="modal" id="sapManualDrRecorderModal">
+        <div class="modal-content" style="max-width: 440px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+                <span style="font-size: 24px;">📝</span>
+                <h3 style="color: #6d28d9; margin: 0; font-size: 18px;" id="sapManualDrRecorderModalTitle">Recorder (Manual DR)</h3>
+            </div>
+            <p style="color: #475569; font-size: 13.5px; margin-bottom: 12px;">Enter the actual Recorder name shown on the physical / manual Delivery Receipt (DR):</p>
+            <div id="sapManualDrRecorderTruckInfo" style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;color:#6d28d9;text-align:center;margin-bottom:14px;"></div>
+            <div class="form-group" style="margin-bottom: 16px;">
+                <label for="sapManualDrRecorderInput" style="font-size: 12.5px; font-weight: 700; color: #334155;">Recorder Name (from Manual DR) *</label>
+                <input type="text" id="sapManualDrRecorderInput" placeholder="e.g. Juan Dela Cruz" autocomplete="off" style="width:100%;padding:10px 12px;font-size:14px;border:1.5px solid #c4b5fd;border-radius:8px;">
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="btn btn-secondary" onclick="closeSapManualDrRecorderModal()">Cancel</button>
+                <button type="button" class="btn btn-primary" style="background:#6d28d9;border-color:#5b21b6;" onclick="executeSapManualDrRecorder()">✓ Confirm &amp; Save</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal 6: SAP Doc Start Confirmation -->
     <div class="modal" id="sapDocStartModal">
         <div class="modal-content" style="max-width: 500px;">
@@ -1602,10 +1654,14 @@
                     <h3 style="color: #0f172a; margin: 0; font-size: 18px;">Add Remarks</h3>
                 </div>
                 <div id="sapDocEndStep2Info" style="font-size:13px;color:#64748b;margin-bottom:12px;"></div>
-                <label style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:6px;">
-                    Reason / Remarks <span style="color:#dc2626;">*</span>
+                <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border:1.5px solid #f59e0b;background:#fffbeb;border-radius:8px;cursor:pointer;user-select:none;">
+                    <input type="checkbox" id="sapRemarkNoDispatcherChk" onchange="checkSapRemarksInput()" style="width:17px;height:17px;accent-color:#d97706;cursor:pointer;">
+                    <span style="font-size:13px;font-weight:700;color:#b45309;">⚠️ Warehouse recorder did not use the system</span>
                 </label>
-                <textarea id="sapRemarksInput" rows="4" placeholder="e.g. Delayed due to missing documents, system downtime, etc..."
+                <label style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:6px;">
+                    Additional Operational Remark <span style="font-weight:500;color:#64748b;">(Optional if option above is checked)</span>
+                </label>
+                <textarea id="sapRemarksInput" rows="3" placeholder="Enter additional operational remark (e.g. delay reason, line discrepancy, etc.)..."
                     style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;resize:vertical;box-sizing:border-box;"
                     oninput="checkSapRemarksInput()"></textarea>
                 <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">

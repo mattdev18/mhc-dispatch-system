@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="/js/rbac.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAP Performance Analytics - May Harvest Corporation</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/auth.js"></script>
+    <style>
+        :root {
+            --exec-navy: #0f172a;
+            --exec-blue: #1d4ed8;
+            --exec-emerald: #047857;
+            --exec-amber: #b45309;
+            --exec-slate: #475569;
+            --exec-border: #e2e8f0;
+            --exec-surface: #f8fafc;
+        }
+
+        .exec-wrap {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 20px 18px 40px;
+        }
+
+        .exec-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #ffffff;
+            border: 1px solid var(--exec-border);
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin-bottom: 18px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .exec-toolbar-left h2 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--exec-navy);
+            letter-spacing: -0.01em;
+        }
+
+        .exec-toolbar-left p {
+            margin: 2px 0 0;
+            font-size: 12px;
+            color: var(--exec-slate);
+        }
+
+        .exec-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pill-group {
+            display: inline-flex;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 3px;
+            gap: 3px;
+        }
+
+        .pill-btn {
+            border: none;
+            background: transparent;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .pill-btn:hover {
+            background: #e2e8f0;
+        }
+
+        .pill-btn.active {
+            background: var(--exec-navy);
+            color: #ffffff;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+        }
+
+        /* Executive Honors Grid (Day / Week / Month) */
+        .honors-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .honor-card {
+            background: #ffffff;
+            border: 1px solid var(--exec-border);
+            border-radius: 12px;
+            padding: 16px 18px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .honor-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+        }
+
+        .honor-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+        }
+
+        .honor-day::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+        .honor-week::before { background: linear-gradient(90deg, #059669, #34d399); }
+        .honor-month::before { background: linear-gradient(90deg, #b45309, #f59e0b); }
+
+        .honor-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--exec-slate);
+        }
+
+        .honor-badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #334155;
+        }
+
+        .honor-name {
+            font-size: 20px;
+            font-weight: 800;
+            color: var(--exec-navy);
+            margin: 8px 0 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .honor-metrics {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #f1f5f9;
+            font-size: 12px;
+            color: var(--exec-slate);
+        }
+
+        .honor-metrics strong {
+            color: var(--exec-navy);
+            font-weight: 800;
+        }
+
+        /* Team KPI Summary Strip */
+        .kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .kpi-box {
+            background: #ffffff;
+            border: 1px solid var(--exec-border);
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+
+        .kpi-box .kpi-title {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--exec-slate);
+        }
+
+        .kpi-box .kpi-val {
+            font-size: 26px;
+            font-weight: 900;
+            color: var(--exec-navy);
+            margin-top: 4px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-box .kpi-sub {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        /* View Switcher */
+        .view-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .roster-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .roster-pill {
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: var(--exec-navy);
+            font-size: 12px;
+            font-weight: 700;
+            padding: 7px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+
+        .roster-pill:hover {
+            border-color: var(--exec-blue);
+            background: #eff6ff;
+        }
+
+        .roster-pill.active {
+            background: var(--exec-blue);
+            border-color: var(--exec-blue);
+            color: #ffffff;
+        }
+
+        .roster-pill .ovr-chip {
+            font-size: 11px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.08);
+        }
+
+        .roster-pill.active .ovr-chip {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        /* Profile Card Layout */
+        .profile-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+
+        .exec-panel {
+            background: #ffffff;
+            border: 1px solid var(--exec-border);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+
+        .profile-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .profile-id {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .initials-avatar {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #0f172a, #1e3a8a);
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: 0.03em;
+            flex-shrink: 0;
+        }
+
+        .profile-name {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--exec-navy);
+        }
+
+        .profile-meta {
+            font-size: 12px;
+            color: var(--exec-slate);
+            margin-top: 3px;
+        }
+
+        .tier-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: #dcfce7;
+            color: #166534;
+            margin-top: 6px;
+        }
+
+        .ovr-box {
+            text-align: center;
+            background: var(--exec-surface);
+            border: 1px solid var(--exec-border);
+            border-radius: 12px;
+            padding: 10px 18px;
+            min-width: 92px;
+        }
+
+        .ovr-box .ovr-lbl {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            color: var(--exec-slate);
+            text-transform: uppercase;
+        }
+
+        .ovr-box .ovr-num {
+            font-size: 32px;
+            font-weight: 900;
+            color: var(--exec-blue);
+            line-height: 1.05;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .statline-4 {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin: 16px 0;
+        }
+
+        .stat-tile {
+            background: var(--exec-surface);
+            border: 1px solid var(--exec-border);
+            border-radius: 10px;
+            padding: 12px;
+        }
+
+        .stat-tile .st-k {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--exec-slate);
+            text-transform: uppercase;
+        }
+
+        .stat-tile .st-v {
+            font-size: 22px;
+            font-weight: 900;
+            color: var(--exec-navy);
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-tile .st-s {
+            font-size: 11px;
+            color: #64748b;
+        }
+
+        .statline-6 {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 8px;
+            padding: 12px 0;
+            border-top: 1px solid #f1f5f9;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .mini-stat {
+            text-align: center;
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 8px 4px;
+        }
+
+        .mini-stat .mk {
+            font-size: 10px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+        }
+
+        .mini-stat .mv {
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--exec-navy);
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 7-Shift Game Log Bars */
+        .gamelog-wrap {
+            margin-top: 14px;
+        }
+
+        .gamelog-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--exec-slate);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 10px;
+        }
+
+        .gamelog-bars {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 8px;
+            align-items: end;
+            height: 115px;
+            padding-top: 14px;
+        }
+
+        .gl-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            height: 100%;
+            gap: 4px;
+        }
+
+        .gl-val {
+            font-size: 11px;
+            font-weight: 800;
+            color: var(--exec-navy);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .gl-bar {
+            width: 100%;
+            max-width: 38px;
+            border-radius: 6px 6px 0 0;
+            background: linear-gradient(180deg, #1d4ed8, #3b82f6);
+            min-height: 10px;
+            transition: height 0.25s ease;
+        }
+
+        .gl-date {
+            font-size: 10px;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        /* Radar & Attribute Bars */
+        .attr-row {
+            margin-bottom: 10px;
+        }
+
+        .attr-row-head {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+
+        .attr-track {
+            width: 100%;
+            height: 8px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+
+        .attr-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #1e3a8a, #2563eb);
+        }
+
+        /* Sortable Box Score Table */
+        .boxscore-card {
+            background: #ffffff;
+            border: 1px solid var(--exec-border);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+            margin-bottom: 18px;
+        }
+
+        .boxscore-head {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--exec-border);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .boxscore-head h3 {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--exec-navy);
+        }
+
+        .table-scroll {
+            overflow-x: auto;
+        }
+
+        table.exec-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        table.exec-table th {
+            background: #f8fafc;
+            color: #475569;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--exec-border);
+            text-align: right;
+            white-space: nowrap;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        table.exec-table th:first-child,
+        table.exec-table th:nth-child(2) {
+            text-align: left;
+        }
+
+        table.exec-table th:hover {
+            color: var(--exec-navy);
+            background: #f1f5f9;
+        }
+
+        table.exec-table td {
+            padding: 11px 12px;
+            border-bottom: 1px solid #f1f5f9;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            color: #1e293b;
+            white-space: nowrap;
+        }
+
+        table.exec-table td:first-child,
+        table.exec-table td:nth-child(2) {
+            text-align: left;
+        }
+
+        table.exec-table tbody tr {
+            cursor: pointer;
+            transition: background 0.12s ease;
+        }
+
+        table.exec-table tbody tr:hover {
+            background: #f8fafc;
+        }
+
+        /* Head-to-Head Comparison */
+        .cmp-selectors {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 12px;
+            align-items: end;
+            margin-bottom: 18px;
+        }
+
+        .cmp-selectors select {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--exec-navy);
+            background: #ffffff;
+        }
+
+        .cmp-row {
+            margin-bottom: 14px;
+        }
+
+        .cmp-row-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+
+        .cmp-bars {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .cmp-track {
+            height: 10px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+            display: flex;
+        }
+
+        .cmp-track.left {
+            justify-content: flex-end;
+        }
+
+        .cmp-fill-a { background: #1d4ed8; height: 100%; border-radius: 999px; }
+        .cmp-fill-b { background: #059669; height: 100%; border-radius: 999px; }
+
+        .winner-val {
+            color: #047857;
+            font-weight: 900;
+        }
+
+        .methodology-box {
+            background: #ffffff;
+            border: 1px solid var(--exec-border);
+            border-radius: 12px;
+            padding: 16px 18px;
+            font-size: 12px;
+            color: var(--exec-slate);
+            line-height: 1.55;
+        }
+
+        .methodology-box h4 {
+            margin: 0 0 8px;
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--exec-navy);
+        }
+
+        .meth-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px 18px;
+        }
+
+        .hidden { display: none !important; }
+
+        @media (max-width: 1024px) {
+            .honors-grid { grid-template-columns: 1fr; }
+            .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .profile-grid { grid-template-columns: 1fr; }
+            .meth-grid { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 640px) {
+            .statline-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .statline-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .cmp-selectors { grid-template-columns: 1fr; }
+        }
+
+        @media print {
+            nav.navbar, .exec-controls, .view-bar, .roster-strip { display: none !important; }
+            body { background: #ffffff !important; }
+            .exec-panel, .honor-card, .kpi-box, .boxscore-card { box-shadow: none !important; break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Sticky Top Header & Navigation -->
+    <div style="position: sticky; top: 0; z-index: 1000;">
+        <header>
+            <div class="brand-area">
+                <div class="logo-container">
+                    <img src="/images/mhc-logo.png" alt="May Harvest Corporation Logo" class="mhc-logo">
+                </div>
+                <div class="brand-text">
+                    <h1>MAY HARVEST CORPORATION</h1>
+                    <h2>SAP ANALYST PERFORMANCE ANALYTICS</h2>
+                    <small>Executive KPI Statistics, Turnaround Efficiency &amp; Recognition</small>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="conn-status">
+                    <span class="conn-dot online"></span>
+                    <span>Executive Analytics</span>
+                </div>
+                <div id="clock">--:--:--</div>
+            </div>
+        </header>
+
+        <nav class="navbar">
+            <a href="/" class="nav-link" data-screen="register">🚛 Gate Registration</a>
+            <a href="/dispatch" class="nav-link" data-screen="dispatch">📋 Dispatcher Station</a>
+            <a href="/display" class="nav-link" target="_blank" data-screen="display">📺 Live TV Queue Board ↗</a>
+            <a href="/reports" class="nav-link" data-screen="reports">📊 Reports &amp; Logs</a>
+            <a href="/sap-tv" class="nav-link" target="_blank" data-screen="sap-tv">🗂️ Live TV (SAP Documentation) ↗</a>
+            <a href="/sap-stats" class="nav-link active" data-screen="sap-stats">📈 SAP Performance Stats</a>
+            <a href="/sap-leaderboard" class="nav-link" data-screen="sap-leaderboard" data-roles="sapanalyst">🏆 SAP Speed Leaderboard</a>
+        </nav>
+    </div>
+
+    <div class="exec-wrap">
+        <!-- Toolbar -->
+        <div class="exec-toolbar">
+            <div class="exec-toolbar-left">
+                <h2>SAP Documentation Performance Report</h2>
+                <p id="rangeSubtitle">Loading verified database records...</p>
+            </div>
+            <div class="exec-controls">
+                <div class="pill-group" id="rangePills">
+                    <button type="button" class="pill-btn" data-range="daily">Today (Shift)</button>
+                    <button type="button" class="pill-btn" data-range="weekly">Past 7 Days</button>
+                    <button type="button" class="pill-btn active" data-range="monthly">This Month</button>
+                    <button type="button" class="pill-btn" data-range="all">All-Time</button>
+                </div>
+                <button type="button" class="btn btn-outline" style="font-size: 12px; padding: 7px 12px;" onclick="loadSapStats(false)">🔄 Refresh</button>
+                <button type="button" class="btn btn-outline" style="font-size: 12px; padding: 7px 12px;" onclick="exportStatsCSV()">📥 Export CSV</button>
+                <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 7px 12px;" onclick="window.print()">🖨️ Print Report</button>
+            </div>
+        </div>
+
+        <!-- Executive Recognition Cards: Best SAP of the Day / Analyst of the Week / MVP of the Month -->
+        <div class="honors-grid" id="honorsGrid">
+            <div class="honor-card honor-day">
+                <div class="honor-label"><span>Best SAP of the Day</span><span class="honor-badge">Loading...</span></div>
+                <div class="honor-name">—</div>
+            </div>
+            <div class="honor-card honor-week">
+                <div class="honor-label"><span>SAP Analyst of the Week</span><span class="honor-badge">Loading...</span></div>
+                <div class="honor-name">—</div>
+            </div>
+            <div class="honor-card honor-month">
+                <div class="honor-label"><span>MVP of the Month</span><span class="honor-badge">Loading...</span></div>
+                <div class="honor-name">—</div>
+            </div>
+        </div>
+
+        <!-- Team Summary KPI Strip -->
+        <div class="kpi-strip" id="teamKpiStrip"></div>
+
+        <!-- View Switcher -->
+        <div class="view-bar">
+            <div class="pill-group" id="viewTabs">
+                <button type="button" class="pill-btn active" data-view="profile">Analyst Profile Card</button>
+                <button type="button" class="pill-btn" data-view="boxscore">Team Box Score</button>
+                <button type="button" class="pill-btn" data-view="compare">Head-to-Head Compare</button>
+            </div>
+            <span id="lastSyncedLabel" style="font-size: 11px; color: #64748b; font-weight: 600;"></span>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="exec-panel hidden" style="text-align: center; padding: 40px 20px;">
+            <h3 style="margin: 0 0 6px; color: #0f172a;">No Completed SAP Records in Selected Period</h3>
+            <p style="margin: 0; font-size: 13px; color: #64748b;">Switch to "This Month" or "All-Time" to view historical SAP analyst statistics.</p>
+        </div>
+
+        <!-- VIEW 1: ANALYST PROFILE CARD -->
+        <div id="view-profile">
+            <div class="roster-strip" id="rosterStrip"></div>
+            <div class="profile-grid" id="profileGrid">
+                <!-- Left: Executive Statline & Shift Trend -->
+                <div class="exec-panel">
+                    <div class="profile-header">
+                        <div class="profile-id">
+                            <div class="initials-avatar" id="pcInitials">--</div>
+                            <div>
+                                <h3 class="profile-name" id="pcName">—</h3>
+                                <div class="profile-meta" id="pcMeta">—</div>
+                                <span class="tier-badge" id="pcTier">—</span>
+                            </div>
+                        </div>
+                        <div class="ovr-box">
+                            <div class="ovr-lbl">OVERALL SCORE</div>
+                            <div class="ovr-num" id="pcOvr">--</div>
+                        </div>
+                    </div>
+
+                    <div class="statline-4" id="pcMainStats"></div>
+                    <div class="statline-6" id="pcSubStats"></div>
+                    <div id="pcTierBreakdown" style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:12px;"></div>
+
+                    <div class="gamelog-wrap">
+                        <div class="gamelog-head">
+                            <span>Last 7 Active Shifts — Documents Completed</span>
+                            <span id="pcTrend">—</span>
+                        </div>
+                        <div class="gamelog-bars" id="pcGameLog"></div>
+                    </div>
+                </div>
+
+                <!-- Right: 5-Axis Performance Radar & Component Breakdown -->
+                <div class="exec-panel">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <div>
+                            <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">Performance Profile Radar</h3>
+                            <p style="margin: 2px 0 0; font-size: 11px; color: #64748b;">Normalized 0–99 Index vs. MHC Operational Benchmarks</p>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: center; padding: 6px 0 12px;">
+                        <svg id="radarSvg" viewBox="0 0 280 235" style="width: 100%; max-width: 280px; height: auto; overflow: visible;"></svg>
+                    </div>
+                    <div id="pcAttrBars"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: TEAM BOX SCORE -->
+        <div id="view-boxscore" class="hidden">
+            <div class="boxscore-card">
+                <div class="boxscore-head">
+                    <h3>SAP Team Box Score (Complete Statistical Breakdown)</h3>
+                    <span style="font-size: 11px; color: #64748b;">Click any column header to sort • Click any analyst row to view full profile</span>
+                </div>
+                <div class="table-scroll">
+                    <table class="exec-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>SAP Analyst</th>
+                                <th data-sort="ovr">Overall Score</th>
+                                <th data-sort="gp">Shifts</th>
+                                <th data-sort="dpg">Avg Docs/Shift</th>
+                                <th data-sort="dayWins">SAP of the Day</th>
+                                <th data-sort="weekWins">SAP of the Week</th>
+                                <th data-sort="monthWins">MVP of the Month</th>
+                                <th data-sort="avgMin">Avg Time</th>
+                                <th data-sort="medianMin">Median</th>
+                                <th data-sort="p90Min">90% Time</th>
+                                <th data-sort="slaPct">On-Time Rate</th>
+                                <th data-sort="fastPct">Fast-Track Rate</th>
+                                <th data-sort="bestMin">Best Doc</th>
+                                <th data-sort="stdDev">Time Variation</th>
+                                <th data-sort="totalDocs">Total Docs</th>
+                            </tr>
+                        </thead>
+                        <tbody id="boxscoreBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 3: HEAD-TO-HEAD COMPARE -->
+        <div id="view-compare" class="hidden">
+            <div class="exec-panel" style="margin-bottom: 18px;">
+                <div class="cmp-selectors">
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">Analyst A</label>
+                        <select id="cmpA"></select>
+                    </div>
+                    <div style="text-align: center; font-weight: 900; color: #64748b; padding-bottom: 8px;">VS</div>
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">Analyst B</label>
+                        <select id="cmpB"></select>
+                    </div>
+                </div>
+                <div id="cmpSummary" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;"></div>
+                <div id="cmpMetrics"></div>
+            </div>
+        </div>
+
+        <!-- Transparent Statistical Methodology Footer -->
+        <div class="methodology-box">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+                <h4 style="margin:0;">How Performance Is Measured (Audit Note)</h4>
+                <button type="button" id="btnAuditMoreInfo" onclick="toggleAuditMoreInfo()" style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; border-radius:999px; padding:4px 10px; cursor:pointer;">
+                    <span>ℹ️</span><span id="auditMoreInfoLabel">More Info: Difficulty Tiers &amp; Examples</span>
+                </button>
+            </div>
+            <div class="meth-grid">
+                <div><strong>Verified Data Source:</strong> All metrics are computed directly from actual SAP documentation timestamps (start to completion) in the May Harvest Corporation dispatch database—100% independent of any leaderboard points or manual buttons.</div>
+                <div><strong>Fair Workload Tiers (D.O. &amp; Products Only):</strong> Difficulty per truck is calculated strictly from the logged Delivery Order (D.O.) and Product count using <code>(D.O. &times; 2) + Products</code>: <strong>Light</strong> (1–4 &rarr; &le;7m), <strong>Standard</strong> (5–8 &rarr; &le;10m), <strong>Medium</strong> (9–17 &rarr; &le;15m), and <strong>Heavy</strong> (18+ &rarr; &le;25m). Earlier records without D.O./Product counts use the neutral &le;15m baseline.</div>
+                <div><strong>Overall Score (0–99):</strong> Objective composite weighting <strong>Processing Speed (30%)</strong>, <strong>Complexity-Adjusted Workload (25%)</strong>, <strong>On-Time Rate (25%)</strong>, <strong>Speed Consistency (10%)</strong>, and <strong>Fast-Track Rate (10%)</strong>.</div>
+            </div>
+
+            <!-- Collapsible Executive Formula & Examples Drawer -->
+            <div id="auditMoreInfoPanel" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0;">
+                <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:6px;">
+                    Why <code>(D.O. &times; 2) + Products</code>?
+                </div>
+                <p style="margin:0 0 12px; font-size:12px; color:#475569;">
+                    Each separate Delivery Order (D.O.) requires more SAP processing effort than adding an extra product line inside the same D.O. Giving each D.O. twice the weight (2&times;) of a Product (1&times;) ensures fair On-Time targets and workload credit across all truck loads:
+                </p>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+                    <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px;">
+                        <div style="font-size:11px; font-weight:800; color:#166534;">LIGHT (Load 1–4) &rarr; Target &le; 7 mins</div>
+                        <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
+                            <li>1 D.O. + 1 Product = (1&times;2)+1 = <strong>3</strong></li>
+                            <li>1 D.O. + 2 Products = (1&times;2)+2 = <strong>4</strong></li>
+                        </ul>
+                    </div>
+                    <div style="background:#ecfeff; border:1px solid #a5f3fc; border-radius:8px; padding:10px 12px;">
+                        <div style="font-size:11px; font-weight:800; color:#155e75;">STANDARD (Load 5–8) &rarr; Target &le; 10 mins</div>
+                        <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
+                            <li>1 D.O. + 4 Products = (1&times;2)+4 = <strong>6</strong></li>
+                            <li>2 D.O. + 4 Products = (2&times;2)+4 = <strong>8</strong></li>
+                        </ul>
+                    </div>
+                    <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px 12px;">
+                        <div style="font-size:11px; font-weight:800; color:#1e40af;">MEDIUM (Load 9–17) &rarr; Target &le; 15 mins</div>
+                        <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
+                            <li>1 D.O. + 9 Products = (1&times;2)+9 = <strong>11</strong></li>
+                            <li>4 D.O. + 6 Products = (4&times;2)+6 = <strong>14</strong></li>
+                        </ul>
+                    </div>
+                    <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:10px 12px;">
+                        <div style="font-size:11px; font-weight:800; color:#9a3412;">HEAVY (Load 18+) &rarr; Target &le; 25 mins</div>
+                        <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
+                            <li>6 D.O. + 6 Products = (6&times;2)+6 = <strong>18</strong></li>
+                            <li>10 D.O. + 12 Products = (10&times;2)+12 = <strong>32</strong></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentRange = 'monthly';
+        let currentView = 'profile';
+        let selectedAnalystName = null;
+        let currentPayload = null;
+        let lastStatsEtag = null;
+        let sortKey = 'ovr';
+        let sortDir = 'desc';
+
+        function escapeHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getInitials(name) {
+            const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+            if (parts.length === 0) return '--';
+            if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        function fmtNum(val, suffix = '') {
+            if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+            return Number(val).toFixed(1) + suffix;
+        }
+
+        function updateClock() {
+            const el = document.getElementById('clock');
+            if (!el) return;
+            const now = new Date();
+            el.textContent = now.toLocaleTimeString('en-PH', {
+                timeZone: 'Asia/Manila',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+
+        async function loadSapStats(force = false) {
+            try {
+                const headers = {};
+                if (!force && lastStatsEtag) {
+                    headers['If-None-Match'] = lastStatsEtag;
+                }
+                const res = await fetch(`/api/sap-stats?range=${encodeURIComponent(currentRange)}`, { headers });
+                if (res.status === 304) return;
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    document.getElementById('rangeSubtitle').textContent = errData.error || 'Unable to load SAP statistics.';
+                    return;
+                }
+                const etag = res.headers.get('ETag');
+                if (etag) lastStatsEtag = etag;
+                const data = await res.json();
+                if (!data || !data.success) return;
+
+                currentPayload = data;
+                renderAll();
+            } catch (err) {
+                console.error('loadSapStats failed:', err);
+                document.getElementById('rangeSubtitle').textContent = 'Connection issue while loading statistics.';
+            }
+        }
+
+        function renderAll() {
+            const data = currentPayload;
+            if (!data) return;
+
+            document.getElementById('rangeSubtitle').textContent =
+                `Period: ${data.rangeLabel} • Active 3:00 PM PHT Shift Cycle: ${data.cycleDate}`;
+            document.getElementById('lastSyncedLabel').textContent =
+                `Verified DB Sync: ${new Date(data.generatedAt).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' })} PHT`;
+
+            renderHonors(data.honors || {});
+            renderTeamKpis(data.teamSummary || {});
+
+            const completed = (data.analysts || []).filter(a => a.hasCompleted);
+            const hasData = completed.length > 0;
+            document.getElementById('emptyState').classList.toggle('hidden', hasData);
+            document.getElementById('profileGrid').classList.toggle('hidden', !hasData);
+            document.getElementById('rosterStrip').classList.toggle('hidden', !hasData);
+
+            if (!hasData) {
+                document.getElementById('boxscoreBody').innerHTML =
+                    '<tr><td colspan="16" style="text-align:center; padding: 28px; color: #64748b;">No completed SAP records in this period.</td></tr>';
+                return;
+            }
+
+            if (!selectedAnalystName || !completed.some(a => a.name === selectedAnalystName)) {
+                selectedAnalystName = completed[0].name;
+            }
+
+            renderRosterStrip(completed);
+            renderProfileCard(completed);
+            renderBoxScore(completed);
+            renderCompareSelectors(completed);
+        }
+
+        function renderHonors(honors) {
+            const cards = [
+                {
+                    cls: 'honor-day',
+                    title: 'Best SAP of the Day',
+                    data: honors.bestOfDay,
+                    badge: honors.bestOfDay
+                        ? (honors.bestOfDay.isFallback ? `Latest Shift: ${honors.bestOfDay.shiftDate}` : `Shift: ${honors.bestOfDay.shiftDate}`)
+                        : 'Awaiting Shift Data',
+                    metrics: d => `
+                        <span>Docs: <strong>${d.docs}</strong></span>
+                        <span>Avg Time: <strong>${fmtNum(d.avgMin, 'm')}</strong></span>
+                        <span>On-Time: <strong>${fmtNum(d.slaPct, '%')}</strong></span>
+                        <span>Score: <strong>${d.ovr}</strong></span>
+                    `
+                },
+                {
+                    cls: 'honor-week',
+                    title: 'SAP Analyst of the Week',
+                    data: honors.analystOfWeek,
+                    badge: honors.analystOfWeek ? honors.analystOfWeek.periodLabel : 'Past 7 Days',
+                    metrics: d => `
+                        <span>Docs: <strong>${d.docs}</strong> (${fmtNum(d.dpg)}/shift)</span>
+                        <span>Avg Time: <strong>${fmtNum(d.avgMin, 'm')}</strong></span>
+                        <span>On-Time: <strong>${fmtNum(d.slaPct, '%')}</strong></span>
+                        <span>Score: <strong>${d.ovr}</strong></span>
+                    `
+                },
+                {
+                    cls: 'honor-month',
+                    title: 'MVP of the Month',
+                    data: honors.mvpOfMonth,
+                    badge: honors.mvpOfMonth ? honors.mvpOfMonth.periodLabel : 'Current Month',
+                    metrics: d => `
+                        <span>Docs: <strong>${d.docs}</strong></span>
+                        <span>Avg Time: <strong>${fmtNum(d.avgMin, 'm')}</strong></span>
+                        <span>On-Time: <strong>${fmtNum(d.slaPct, '%')}</strong></span>
+                        <span>Day #1s: <strong>${d.dayWins || 0}</strong></span>
+                    `
+                }
+            ];
+
+            document.getElementById('honorsGrid').innerHTML = cards.map(c => {
+                const name = c.data ? escapeHtml(c.data.name) : 'No Completed Records Yet';
+                const clickAttr = c.data ? `onclick="focusAnalyst('${escapeHtml(c.data.name).replace(/'/g, "\\'")}')"` : '';
+                return `
+                    <div class="honor-card ${c.cls}" ${clickAttr}>
+                        <div class="honor-label">
+                            <span>${c.title}</span>
+                            <span class="honor-badge">${escapeHtml(c.badge)}</span>
+                        </div>
+                        <div class="honor-name">${name}</div>
+                        <div class="honor-metrics">
+                            ${c.data ? c.metrics(c.data) : '<span>No completed SAP documentation logged in this timeframe.</span>'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTeamKpis(s) {
+            const items = [
+                { title: 'Total Docs Completed', val: s.totalDocs || 0, sub: `${s.activeAnalysts || 0} active analysts • ${s.totalShifts || 0} shift cycles` },
+                { title: 'Team Avg Processing Time', val: fmtNum(s.avgMin, 'm'), sub: 'Actual unadjusted processing time' },
+                { title: 'Team On-Time Rate', val: fmtNum(s.slaPct, '%'), sub: 'Finished within complexity-adjusted target' },
+                { title: 'Team Fast-Track Rate', val: fmtNum(s.fastPct, '%'), sub: 'Finished well ahead of target time' }
+            ];
+            document.getElementById('teamKpiStrip').innerHTML = items.map(i => `
+                <div class="kpi-box">
+                    <div class="kpi-title">${i.title}</div>
+                    <div class="kpi-val">${i.val}</div>
+                    <div class="kpi-sub">${i.sub}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderRosterStrip(completed) {
+            document.getElementById('rosterStrip').innerHTML = completed.map(a => `
+                <button type="button" class="roster-pill ${a.name === selectedAnalystName ? 'active' : ''}"
+                        onclick="selectAnalyst('${escapeHtml(a.name).replace(/'/g, "\\'")}')">
+                    <span>${escapeHtml(a.name)}</span>
+                    <span class="ovr-chip">${a.ovr}</span>
+                </button>
+            `).join('');
+        }
+
+        function renderRadar(attrs) {
+            const labels = Object.keys(attrs || {});
+            const values = Object.values(attrs || {});
+            const cx = 140, cy = 118, r = 80;
+            const n = labels.length || 5;
+
+            const pt = (i, frac) => {
+                const angle = (-Math.PI / 2) + (2 * Math.PI * i) / n;
+                return [cx + Math.cos(angle) * r * frac, cy + Math.sin(angle) * r * frac];
+            };
+
+            let svg = '';
+            [0.25, 0.5, 0.75, 1].forEach(lvl => {
+                const pts = labels.map((_, i) => pt(i, lvl).join(',')).join(' ');
+                svg += `<polygon points="${pts}" fill="none" stroke="#e2e8f0" stroke-width="1" />`;
+            });
+
+            labels.forEach((lbl, i) => {
+                const [x, y] = pt(i, 1);
+                const [lx, ly] = pt(i, 1.24);
+                svg += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />`;
+                svg += `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" fill="#475569" font-size="11" font-weight="700">${escapeHtml(lbl)}</text>`;
+            });
+
+            const dataPts = values.map((v, i) => pt(i, v / 100).join(',')).join(' ');
+            const dots = values.map((v, i) => {
+                const [x, y] = pt(i, v / 100);
+                return `<circle cx="${x}" cy="${y}" r="4" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.5" />`;
+            }).join('');
+
+            document.getElementById('radarSvg').innerHTML = `
+                ${svg}
+                <polygon points="${dataPts}" fill="rgba(29, 78, 216, 0.18)" stroke="#1d4ed8" stroke-width="2.2" />
+                ${dots}
+            `;
+        }
+
+        function renderProfileCard(completed) {
+            const a = completed.find(x => x.name === selectedAnalystName) || completed[0];
+            if (!a) return;
+
+            document.getElementById('pcInitials').textContent = getInitials(a.name);
+            document.getElementById('pcName').textContent = a.name;
+            document.getElementById('pcMeta').textContent =
+                `${a.gp} Active Shift(s) • ${a.totalDocs} Completed Docs • ${a.dayWins || 0} SAP of the Day • ${a.weekWins || 0} SAP of the Week • ${a.monthWins || 0} MVP of the Month`;
+            document.getElementById('pcTier').textContent = a.tier;
+            document.getElementById('pcOvr').textContent = a.ovr;
+
+            const mainStats = [
+                { k: 'Avg. Docs / Shift', v: fmtNum(a.dpg), s: `${a.totalDocs} Freight Orders` },
+                { k: 'Avg. Processing Time', v: fmtNum(a.avgMin, 'm'), s: `Median: ${fmtNum(a.medianMin, 'm')}` },
+                { k: 'On-Time Rate', v: fmtNum(a.slaPct, '%'), s: 'Within complexity target' },
+                { k: 'Fast-Track Rate', v: fmtNum(a.fastPct, '%'), s: 'Ahead of target time' }
+            ];
+            document.getElementById('pcMainStats').innerHTML = mainStats.map(s => `
+                <div class="stat-tile">
+                    <div class="st-k">${s.k}</div>
+                    <div class="st-v">${s.v}</div>
+                    <div class="st-s">${s.s}</div>
+                </div>
+            `).join('');
+
+            const subStats = [
+                { k: '90% Time', v: fmtNum(a.p90Min, 'm') },
+                { k: 'Best Doc', v: fmtNum(a.bestMin, 'm') },
+                { k: 'Variation', v: '±' + fmtNum(a.stdDev, 'm') },
+                { k: 'Avg D.O./Truck', v: a.avgDoPerTruck !== null ? fmtNum(a.avgDoPerTruck) : '—' },
+                { k: 'Avg Products/Truck', v: a.avgProdPerTruck !== null ? fmtNum(a.avgProdPerTruck) : '—' },
+                { k: 'Avg Min/D.O.', v: a.avgMinPerDo !== null ? fmtNum(a.avgMinPerDo, 'm') : '—' }
+            ];
+            document.getElementById('pcSubStats').innerHTML = subStats.map(s => `
+                <div class="mini-stat">
+                    <div class="mk">${s.k}</div>
+                    <div class="mv">${s.v}</div>
+                </div>
+            `).join('');
+
+            const t = a.tiers || { heavy: { count: 0, avgMin: null }, medium: { count: 0, avgMin: null }, standard: { count: 0, avgMin: null }, light: { count: 0, avgMin: null } };
+            const tierBoxes = [
+                { label: 'Heavy (18+ • ≤25m)', count: t.heavy.count, avg: t.heavy.avgMin, bg: '#fff7ed', bd: '#fed7aa', clr: '#9a3412' },
+                { label: 'Medium (9–17 • ≤15m)', count: t.medium.count, avg: t.medium.avgMin, bg: '#eff6ff', bd: '#bfdbfe', clr: '#1e40af' },
+                { label: 'Standard (5–8 • ≤10m)', count: t.standard.count, avg: t.standard.avgMin, bg: '#ecfeff', bd: '#a5f3fc', clr: '#155e75' },
+                { label: 'Light (1–4 • ≤7m)', count: (t.light && t.light.count) || 0, avg: t.light ? t.light.avgMin : null, bg: '#f0fdf4', bd: '#bbf7d0', clr: '#166534' }
+            ];
+            document.getElementById('pcTierBreakdown').innerHTML = tierBoxes.map(tb => `
+                <div style="background:${tb.bg}; border:1px solid ${tb.bd}; border-radius:8px; padding:8px 10px;">
+                    <div style="font-size:10px; font-weight:800; color:${tb.clr}; text-transform:uppercase;">${tb.label}</div>
+                    <div style="font-size:13px; font-weight:900; color:#0f172a; margin-top:2px;">${tb.count} orders <span style="font-weight:600; color:#475569; font-size:11px;">• Avg ${tb.avg !== null ? fmtNum(tb.avg, 'm') : '—'}</span></div>
+                </div>
+            `).join('');
+
+            // Last 7 Active Shifts Game Log
+            const log = a.gameLog || [];
+            const maxDocs = Math.max(1, ...log.map(x => x.docs));
+            if (log.length >= 2) {
+                const delta = log[log.length - 1].docs - log[0].docs;
+                const el = document.getElementById('pcTrend');
+                el.textContent = delta >= 0 ? `▲ +${delta} docs vs earliest shown shift` : `▼ ${delta} docs vs earliest shown shift`;
+                el.style.color = delta >= 0 ? '#047857' : '#b45309';
+            } else {
+                const el = document.getElementById('pcTrend');
+                el.textContent = `${log.length} shift recorded`;
+                el.style.color = '#64748b';
+            }
+
+            if (log.length === 0) {
+                document.getElementById('pcGameLog').innerHTML =
+                    '<div style="grid-column: 1 / -1; text-align:center; color:#64748b; font-size:12px;">No shift history available.</div>';
+            } else {
+                const padCount = Math.max(0, 7 - log.length);
+                const padded = Array(padCount).fill(null).concat(log);
+                document.getElementById('pcGameLog').innerHTML = padded.map(item => {
+                    if (!item) {
+                        return `<div class="gl-col"><span class="gl-val" style="color:#cbd5e1;">—</span><div class="gl-bar" style="height:6px; background:#e2e8f0;"></div><span class="gl-date">—</span></div>`;
+                    }
+                    const hPct = Math.max(16, Math.round((item.docs / maxDocs) * 100));
+                    const shortDate = item.shiftDate ? item.shiftDate.slice(5) : '—';
+                    return `
+                        <div class="gl-col" title="${item.shiftDate}: ${item.docs} docs, Avg ${item.avgMin}m, SLA ${item.slaPct}%">
+                            <span class="gl-val">${item.docs}</span>
+                            <div class="gl-bar" style="height:${hPct}%;"></div>
+                            <span class="gl-date">${shortDate}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            renderRadar(a.attrs);
+
+            document.getElementById('pcAttrBars').innerHTML = Object.entries(a.attrs || {}).map(([k, v]) => `
+                <div class="attr-row">
+                    <div class="attr-row-head">
+                        <span style="font-weight:700; color:#334155;">${escapeHtml(k)}</span>
+                        <span style="font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">${v} / 99</span>
+                    </div>
+                    <div class="attr-track"><div class="attr-fill" style="width:${v}%;"></div></div>
+                </div>
+            `).join('');
+        }
+
+        function renderBoxScore(completed) {
+            const sorted = [...completed].sort((a, b) => {
+                const av = Number(a[sortKey] ?? 0);
+                const bv = Number(b[sortKey] ?? 0);
+                return sortDir === 'asc' ? av - bv : bv - av;
+            });
+
+            document.getElementById('boxscoreBody').innerHTML = sorted.map((a, idx) => `
+                <tr onclick="focusAnalyst('${escapeHtml(a.name).replace(/'/g, "\\'")}')">
+                    <td style="font-weight:800; color:#64748b;">${idx + 1}</td>
+                    <td>
+                        <div style="font-weight:800; color:#0f172a;">${escapeHtml(a.name)}</div>
+                        <div style="font-size:11px; color:#64748b;">${escapeHtml(a.tier)}</div>
+                    </td>
+                    <td style="font-weight:900; color:#1d4ed8;">${a.ovr}</td>
+                    <td>${a.gp}</td>
+                    <td style="font-weight:700;">${fmtNum(a.dpg)}</td>
+                    <td style="font-weight:800; color:#0284c7;">${a.dayWins || 0}</td>
+                    <td style="font-weight:800; color:#059669;">${a.weekWins || 0}</td>
+                    <td style="font-weight:800; color:#b45309;">${a.monthWins || 0}</td>
+                    <td>${fmtNum(a.avgMin, 'm')}</td>
+                    <td>${fmtNum(a.medianMin, 'm')}</td>
+                    <td>${fmtNum(a.p90Min, 'm')}</td>
+                    <td style="font-weight:700; color:${a.slaPct >= 85 ? '#047857' : '#0f172a'};">${fmtNum(a.slaPct, '%')}</td>
+                    <td>${fmtNum(a.fastPct, '%')}</td>
+                    <td>${fmtNum(a.bestMin, 'm')}</td>
+                    <td>±${fmtNum(a.stdDev, 'm')}</td>
+                    <td style="font-weight:800;">${a.totalDocs}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderCompareSelectors(completed) {
+            const selA = document.getElementById('cmpA');
+            const selB = document.getElementById('cmpB');
+            const prevA = selA.value;
+            const prevB = selB.value;
+
+            const opts = completed.map(a =>
+                `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)} (OVR ${a.ovr} • ${a.totalDocs} docs)</option>`
+            ).join('');
+
+            selA.innerHTML = opts;
+            selB.innerHTML = opts;
+
+            selA.value = completed.some(a => a.name === prevA) ? prevA : completed[0].name;
+            selB.value = completed.some(a => a.name === prevB)
+                ? prevB
+                : (completed[1] ? completed[1].name : completed[0].name);
+
+            renderCompareView();
+        }
+
+        function renderCompareView() {
+            const completed = (currentPayload && currentPayload.analysts || []).filter(a => a.hasCompleted);
+            if (completed.length === 0) return;
+
+            const nameA = document.getElementById('cmpA').value;
+            const nameB = document.getElementById('cmpB').value;
+            const a = completed.find(x => x.name === nameA) || completed[0];
+            const b = completed.find(x => x.name === nameB) || completed[0];
+
+            document.getElementById('cmpSummary').innerHTML = [a, b].map((p, idx) => `
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; text-align:${idx === 1 ? 'right' : 'left'};">
+                    <div style="font-size:15px; font-weight:800; color:#0f172a;">${escapeHtml(p.name)}</div>
+                    <div style="font-size:11px; color:#64748b;">${escapeHtml(p.tier)} • ${p.gp} shift(s) • ${p.totalDocs} docs</div>
+                    <div style="font-size:24px; font-weight:900; color:${idx === 0 ? '#1d4ed8' : '#059669'}; margin-top:4px;">${p.ovr} OVR</div>
+                </div>
+            `).join('');
+
+            const metrics = [
+                { label: 'Avg. Docs / Shift', av: a.dpg, bv: b.dpg, fmt: v => fmtNum(v), higherWins: true },
+                { label: 'Total Completed Freight Orders', av: a.totalDocs, bv: b.totalDocs, fmt: v => String(v), higherWins: true },
+                { label: 'Avg. Processing Time (Lower = Faster)', av: a.avgMin, bv: b.avgMin, fmt: v => fmtNum(v, 'm'), higherWins: false },
+                { label: 'On-Time Rate (Complexity-Adjusted)', av: a.slaPct, bv: b.slaPct, fmt: v => fmtNum(v, '%'), higherWins: true },
+                { label: 'Fast-Track Rate', av: a.fastPct, bv: b.fastPct, fmt: v => fmtNum(v, '%'), higherWins: true },
+                { label: 'Fastest Single Document', av: a.bestMin, bv: b.bestMin, fmt: v => fmtNum(v, 'm'), higherWins: false },
+                { label: 'Speed Consistency / Variation (Lower = Steadier)', av: a.stdDev, bv: b.stdDev, fmt: v => '±' + fmtNum(v, 'm'), higherWins: false },
+                { label: 'Daily #1 Finishes', av: a.dayWins, bv: b.dayWins, fmt: v => String(v), higherWins: true }
+            ];
+
+            document.getElementById('cmpMetrics').innerHTML = metrics.map(m => {
+                const aWins = m.higherWins ? m.av > m.bv : m.av < m.bv;
+                const bWins = m.higherWins ? m.bv > m.av : m.bv < m.av;
+                const maxVal = Math.max(Number(m.av) || 0, Number(m.bv) || 0, 1);
+                const aPct = Math.round(((Number(m.av) || 0) / maxVal) * 100);
+                const bPct = Math.round(((Number(m.bv) || 0) / maxVal) * 100);
+                return `
+                    <div class="cmp-row">
+                        <div class="cmp-row-labels">
+                            <span class="${aWins ? 'winner-val' : ''}" style="font-variant-numeric:tabular-nums;">${m.fmt(m.av)}</span>
+                            <span style="font-weight:700; color:#475569;">${m.label}</span>
+                            <span class="${bWins ? 'winner-val' : ''}" style="font-variant-numeric:tabular-nums;">${m.fmt(m.bv)}</span>
+                        </div>
+                        <div class="cmp-bars">
+                            <div class="cmp-track left"><div class="cmp-fill-a" style="width:${aPct}%;"></div></div>
+                            <div class="cmp-track"><div class="cmp-fill-b" style="width:${bPct}%;"></div></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function setView(view) {
+            currentView = view;
+            document.querySelectorAll('#viewTabs .pill-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === view);
+            });
+            ['profile', 'boxscore', 'compare'].forEach(v => {
+                document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
+            });
+        }
+
+        window.selectAnalyst = function (name) {
+            selectedAnalystName = name;
+            const completed = (currentPayload && currentPayload.analysts || []).filter(a => a.hasCompleted);
+            renderRosterStrip(completed);
+            renderProfileCard(completed);
+        };
+
+        window.focusAnalyst = function (name) {
+            selectedAnalystName = name;
+            setView('profile');
+            const completed = (currentPayload && currentPayload.analysts || []).filter(a => a.hasCompleted);
+            renderRosterStrip(completed);
+            renderProfileCard(completed);
+            window.scrollTo({ top: 180, behavior: 'smooth' });
+        };
+
+        window.toggleAuditMoreInfo = function () {
+            const panel = document.getElementById('auditMoreInfoPanel');
+            const label = document.getElementById('auditMoreInfoLabel');
+            if (!panel) return;
+            const isHidden = panel.classList.toggle('hidden');
+            if (label) {
+                label.textContent = isHidden ? 'More Info: Difficulty Tiers & Examples' : 'Hide Difficulty Tiers & Examples';
+            }
+        };
+
+        window.exportStatsCSV = function () {
+            if (!currentPayload || !Array.isArray(currentPayload.analysts)) return;
+            const rows = currentPayload.analysts.filter(a => a.hasCompleted);
+            if (!rows.length) return;
+
+            const headers = [
+                'Rank', 'SAP Analyst', 'Tier', 'Overall Score', 'Shifts', 'Avg Docs/Shift',
+                'SAP of the Day', 'SAP of the Week', 'MVP of the Month',
+                'Total Docs', 'Avg Time (mins)', 'Median (mins)', '90% Time (mins)',
+                'Best Doc (mins)', 'Time Variation (mins)', 'On-Time Rate%', 'Fast-Track Rate%',
+                'Avg D.O./Truck', 'Avg Products/Truck', 'Avg Min/D.O.'
+            ];
+            const csvLines = [headers.join(',')];
+            rows.forEach((a, idx) => {
+                const line = [
+                    idx + 1,
+                    `"${String(a.name).replace(/"/g, '""')}"`,
+                    `"${a.tier}"`,
+                    a.ovr, a.gp, a.dpg,
+                    a.dayWins || 0, a.weekWins || 0, a.monthWins || 0,
+                    a.totalDocs, a.avgMin, a.medianMin, a.p90Min,
+                    a.bestMin, a.stdDev, a.slaPct, a.fastPct,
+                    a.avgDoPerTruck === null ? '' : a.avgDoPerTruck,
+                    a.avgProdPerTruck === null ? '' : a.avgProdPerTruck,
+                    a.avgMinPerDo === null ? '' : a.avgMinPerDo
+                ];
+                csvLines.push(line.join(','));
+            });
+
+            const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `MHC_SAP_Performance_Stats_${currentRange}_${currentPayload.cycleDate || 'report'}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        };
+
+        // Event bindings
+        document.querySelectorAll('#rangePills .pill-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentRange = btn.dataset.range;
+                lastStatsEtag = null;
+                document.querySelectorAll('#rangePills .pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+                loadSapStats(true);
+            });
+        });
+
+        document.querySelectorAll('#viewTabs .pill-btn').forEach(btn => {
+            btn.addEventListener('click', () => setView(btn.dataset.view));
+        });
+
+        document.querySelectorAll('table.exec-table th[data-sort]').forEach(th => {
+            th.addEventListener('click', () => {
+                const key = th.dataset.sort;
+                if (sortKey === key) {
+                    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+                } else {
+                    sortKey = key;
+                    sortDir = (key === 'avgMin' || key === 'rawAvgMin' || key === 'medianMin' || key === 'bestMin' || key === 'stdDev') ? 'asc' : 'desc';
+                }
+                const completed = (currentPayload && currentPayload.analysts || []).filter(a => a.hasCompleted);
+                renderBoxScore(completed);
+            });
+        });
+
+        document.getElementById('cmpA').addEventListener('change', renderCompareView);
+        document.getElementById('cmpB').addEventListener('change', renderCompareView);
+
+        // Ultra-low bandwidth sync: NO polling on general queue/status events.
+        // Only revalidates via ETag 304 when an SAP doc completes or when tab returns to foreground.
+        let socketRefreshTimer = null;
+        function scheduleStatsRefresh() {
+            if (document.hidden) return;
+            if (socketRefreshTimer) clearTimeout(socketRefreshTimer);
+            socketRefreshTimer = setTimeout(() => {
+                loadSapStats(false);
+            }, 5000);
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) loadSapStats(false);
+        });
+
+        if (typeof io === 'function') {
+            const socket = io();
+            ['sap_docs_transferred_to_warehouse', 'queue_sequence_reset']
+                .forEach(ev => socket.on(ev, scheduleStatsRefresh));
+        }
+
+        // Initial load
+        loadSapStats(true);
+    </script>
+</body>
+</html>

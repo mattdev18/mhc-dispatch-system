@@ -17,6 +17,7 @@
         '/dispatch': 'dispatch',
         '/reports': 'reports',
         '/sap-tv': 'sap-tv',
+        '/sap-stats': 'sap-stats',
         '/sap-leaderboard': 'sap-leaderboard'
     };
     const screen = PAGE_SCREEN[path];
@@ -106,8 +107,21 @@
             // Inject SAP Speed Leaderboard nav link dynamically if logged in as sapanalyst
             // (guarantees visibility even if browser cached an older HTML file)
             whenDomReady(function () {
+                const nav = document.querySelector('nav.navbar');
+                if (nav && data.screens.includes('sap-stats') && !nav.querySelector('[href="/sap-stats"]')) {
+                    const statsLink = document.createElement('a');
+                    statsLink.href = '/sap-stats';
+                    statsLink.className = 'nav-link' + (screen === 'sap-stats' ? ' active' : '');
+                    statsLink.dataset.screen = 'sap-stats';
+                    statsLink.innerHTML = '📈 SAP Performance Stats';
+                    const lbLink = nav.querySelector('[href="/sap-leaderboard"]');
+                    if (lbLink) {
+                        nav.insertBefore(statsLink, lbLink);
+                    } else {
+                        nav.appendChild(statsLink);
+                    }
+                }
                 if (isSapOnly) {
-                    const nav = document.querySelector('nav.navbar');
                     if (nav && !nav.querySelector('[href="/sap-leaderboard"]')) {
                         const a = document.createElement('a');
                         a.href = '/sap-leaderboard';
