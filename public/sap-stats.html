@@ -755,14 +755,14 @@
             </div>
         </div>
 
-        <!-- Executive Recognition Cards: Best SAP of the Day / Analyst of the Week / MVP of the Month -->
+        <!-- Executive Recognition Cards: Best SAP OTC of the Day / Best SAP OTC of the Week / MVP of the Month -->
         <div class="honors-grid" id="honorsGrid">
             <div class="honor-card honor-day">
-                <div class="honor-label"><span>Best SAP of the Day</span><span class="honor-badge">Loading...</span></div>
+                <div class="honor-label"><span>Best SAP OTC of the Day</span><span class="honor-badge">Loading...</span></div>
                 <div class="honor-name">—</div>
             </div>
             <div class="honor-card honor-week">
-                <div class="honor-label"><span>SAP Analyst of the Week</span><span class="honor-badge">Loading...</span></div>
+                <div class="honor-label"><span>Best SAP OTC of the Week</span><span class="honor-badge">Loading...</span></div>
                 <div class="honor-name">—</div>
             </div>
             <div class="honor-card honor-month">
@@ -856,8 +856,8 @@
                                 <th data-sort="ovr">Overall Score</th>
                                 <th data-sort="gp">Shifts</th>
                                 <th data-sort="dpg">Avg Docs/Shift</th>
-                                <th data-sort="dayWins">SAP of the Day</th>
-                                <th data-sort="weekWins">SAP of the Week</th>
+                                <th data-sort="dayWins">Best SAP OTC of the Day</th>
+                                <th data-sort="weekWins">Best SAP OTC of the Week</th>
                                 <th data-sort="monthWins">MVP of the Month</th>
                                 <th data-sort="avgMin">Avg Time</th>
                                 <th data-sort="p90Min">90% Time</th>
@@ -1057,7 +1057,7 @@
             const cards = [
                 {
                     cls: 'honor-day',
-                    title: 'Best SAP of the Day',
+                    title: 'Best SAP OTC of the Day',
                     data: honors.bestOfDay,
                     badge: honors.bestOfDay
                         ? (honors.bestOfDay.isFallback ? `Latest Shift: ${honors.bestOfDay.shiftDate}` : `Shift: ${honors.bestOfDay.shiftDate}`)
@@ -1071,7 +1071,7 @@
                 },
                 {
                     cls: 'honor-week',
-                    title: 'SAP Analyst of the Week',
+                    title: 'Best SAP OTC of the Week',
                     data: honors.analystOfWeek,
                     badge: honors.analystOfWeek ? honors.analystOfWeek.periodLabel : 'Past 7 Days',
                     metrics: d => `
@@ -1183,7 +1183,7 @@
             document.getElementById('pcInitials').textContent = getInitials(a.name);
             document.getElementById('pcName').textContent = a.name;
             document.getElementById('pcMeta').textContent =
-                `${a.gp} Active Shift(s) • ${a.totalDocs} Completed Docs • ${a.dayWins || 0} SAP of the Day • ${a.weekWins || 0} SAP of the Week • ${a.monthWins || 0} MVP of the Month`;
+                `${a.gp} Active Shift(s) • ${a.totalDocs} Completed Docs • ${a.dayWins || 0} Best SAP OTC of the Day • ${a.weekWins || 0} Best SAP OTC of the Week • ${a.monthWins || 0} MVP of the Month`;
             document.getElementById('pcTier').textContent = a.tier;
             document.getElementById('pcOvr').textContent = a.ovr;
 
@@ -1424,7 +1424,7 @@
 
             const headers = [
                 'Rank', 'SAP Analyst', 'Tier', 'Overall Score', 'Shifts', 'Avg Docs/Shift',
-                'SAP of the Day', 'SAP of the Week', 'MVP of the Month',
+                'Best SAP OTC of the Day', 'Best SAP OTC of the Week', 'MVP of the Month',
                 'Total Docs', 'Avg Time (mins)', '90% Time (mins)',
                 'Best Doc (mins)', 'Time Variation (mins)', 'On-Time Rate%', 'Fast-Track Rate%',
                 'Avg D.O./Truck', 'Avg Products/Truck', 'Avg Min/D.O.'
