@@ -1839,7 +1839,7 @@ function getWeekBucketKey(dateStr) {
     return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-function rankGroupRowsObjective(groupRows) {
+function rankGroupRowsObjective(groupRows, periodType = 'day') {
     const byName = {};
     (groupRows || []).forEach(r => {
         const n = String(r.sap_analyst || '').trim();
@@ -1857,17 +1857,34 @@ function rankGroupRowsObjective(groupRows) {
         if (diff <= cx.fastTarget) byName[n].fastHits++;
     });
     const list = Object.values(byName);
+    if (list.length === 0) return [];
     const maxWeighted = Math.max(1, ...list.map(x => x.weighted));
-    return list.map(x => {
+    const maxDocs = Math.max(1, ...list.map(x => x.durs.length));
+
+    // NBA-style minimum volume qualification so low-volume outliers (e.g. 3 docs in a week) cannot win Week/Month honors
+    let minDocsRequired = 1;
+    if (periodType === 'day') {
+        minDocsRequired = Math.min(maxDocs, Math.max(2, Math.ceil(maxDocs * 0.30)));
+    } else if (periodType === 'week') {
+        minDocsRequired = Math.min(maxDocs, Math.max(10, Math.ceil(maxDocs * 0.35)));
+    } else if (periodType === 'month') {
+        minDocsRequired = Math.min(maxDocs, Math.max(25, Math.ceil(maxDocs * 0.40)));
+    }
+
+    const qualified = list.filter(x => x.durs.length >= minDocsRequired);
+    const pool = qualified.length > 0 ? qualified : list;
+
+    return pool.map(x => {
         const cnt = x.durs.length;
         const mean = x.durs.reduce((a, b) => a + b, 0) / cnt;
         const sla = (x.slaHits / cnt) * 100;
         const fast = (x.fastHits / cnt) * 100;
         const variance = x.durs.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / cnt;
         const sd = Math.sqrt(variance);
+        const volRatio = x.weighted / maxWeighted;
         const score =
             clampScore(99 - Math.max(0, mean - 8) * 1.1, 68, 99) * 0.30 +
-            clampScore(68 + (x.weighted / maxWeighted) * 31, 68, 99) * 0.25 +
+            clampScore(45 + volRatio * 54, 45, 99) * 0.25 +
             clampScore(62 + sla * 0.37, 62, 99) * 0.25 +
             clampScore(98 - Math.max(0, sd - 3) * 0.85, 68, 98) * 0.10 +
             clampScore(65 + fast * 0.42, 65, 99) * 0.10;
@@ -1898,18 +1915,18 @@ function computeAllTimeHonorsTally(allValidRows) {
     const podiums = {};
 
     Object.values(byDay).forEach(rows => {
-        const ranked = rankGroupRowsObjective(rows);
+        const ranked = rankGroupRowsObjective(rows, 'day');
         ranked.forEach((item, idx) => {
             if (idx === 0) dayWins[item.name] = (dayWins[item.name] || 0) + 1;
             if (idx < 3) podiums[item.name] = (podiums[item.name] || 0) + 1;
         });
     });
     Object.values(byWeek).forEach(rows => {
-        const ranked = rankGroupRowsObjective(rows);
+        const ranked = rankGroupRowsObjective(rows, 'week');
         if (ranked[0]) weekWins[ranked[0].name] = (weekWins[ranked[0].name] || 0) + 1;
     });
     Object.values(byMonth).forEach(rows => {
-        const ranked = rankGroupRowsObjective(rows);
+        const ranked = rankGroupRowsObjective(rows, 'month');
         if (ranked[0]) monthWins[ranked[0].name] = (monthWins[ranked[0].name] || 0) + 1;
     });
 
@@ -2074,8 +2091,12 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
 
         // Transparent 0-99 Executive Performance Sub-Scores (strictly based on Average Speed
         // to enforce timely Document End discipline, calibrated to real MHC plant benchmarks)
+        const maxTotalDocs = Math.max(1, ...list.map(x => x.effDurs.length));
+        const totalVolShare = totalDocs / maxTotalDocs;
+        const dpgShare = weightedDpg / maxWeightedDpg;
+        const blendedVolShare = (dpgShare * 0.6) + (totalVolShare * 0.4);
         const speedScore = clampScore(99 - Math.max(0, effMean - 8) * 1.1, 68, 99);
-        const volumeScore = clampScore(68 + (weightedDpg / maxWeightedDpg) * 31, 68, 99);
+        const volumeScore = clampScore(45 + blendedVolShare * 54, 45, 99);
         const slaScore = clampScore(62 + slaPct * 0.37, 62, 99);
         const consistencyScore = clampScore(98 - Math.max(0, stdDev - 3) * 0.85, 68, 98);
         const expressScore = clampScore(65 + fastPct * 0.42, 65, 99);
@@ -2261,9 +2282,21 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
         // Compute cumulative honors tally across all recorded history (Day / Week / Month #1 wins)
         const globalHonorsTally = computeAllTimeHonorsTally(validRows);
 
-        // Compute Honors purely from objective SAP work stats (OVR, Total Docs, Avg Time)
+        // Compute Honors purely from objective SAP work stats with NBA-style minimum volume qualification
+        const pickQualifiedWinner = (analystsList, periodType) => {
+            const completed = (analystsList || []).filter(a => a.hasCompleted);
+            if (!completed.length) return null;
+            const maxDocs = Math.max(1, ...completed.map(a => a.totalDocs));
+            let minDocs = 1;
+            if (periodType === 'day') minDocs = Math.min(maxDocs, Math.max(2, Math.ceil(maxDocs * 0.30)));
+            else if (periodType === 'week') minDocs = Math.min(maxDocs, Math.max(10, Math.ceil(maxDocs * 0.35)));
+            else if (periodType === 'month') minDocs = Math.min(maxDocs, Math.max(25, Math.ceil(maxDocs * 0.40)));
+            const qualified = completed.filter(a => a.totalDocs >= minDocs);
+            return (qualified.length > 0 ? qualified : completed)[0];
+        };
+
         const dayStats = buildSapExecutiveStats(bestDayRows, globalHonorsTally);
-        const dayWinner = dayStats.analysts.find(a => a.hasCompleted) || null;
+        const dayWinner = pickQualifiedWinner(dayStats.analysts, 'day');
         const bestOfDay = dayWinner
             ? {
                 name: dayWinner.name,
@@ -2277,7 +2310,7 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
             : null;
 
         const weekStats = buildSapExecutiveStats(weeklyRows, globalHonorsTally);
-        const weekWinner = weekStats.analysts.find(a => a.hasCompleted) || null;
+        const weekWinner = pickQualifiedWinner(weekStats.analysts, 'week');
         const analystOfWeek = weekWinner
             ? {
                 name: weekWinner.name,
@@ -2291,7 +2324,7 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
             : null;
 
         const monthStats = buildSapExecutiveStats(monthlyRows, globalHonorsTally);
-        const monthWinner = monthStats.analysts.find(a => a.hasCompleted) || null;
+        const monthWinner = pickQualifiedWinner(monthStats.analysts, 'month');
         const mvpOfMonth = monthWinner
             ? {
                 name: monthWinner.name,
