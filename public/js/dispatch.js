@@ -446,18 +446,18 @@ function renderTable() {
                 actionButtons = getFinishedActionBadge(truck.status);
             }
 
-        // ── ADMIN: ALL buttons — dispatcher + SAP OTC combined (Transfer to SAP visible at any active stage) ──
+        // ── ADMIN: ALL buttons — dispatcher + SAP OTC combined (Transfer to SAP & SAP flow visible at any active stage) ──
         } else if (role === 'admin') {
-            const adminTransferToSapBtn = truck.doc_transfer_to_sap
-                ? `<span class="sap-done-badge" title="Transferred to SAP at ${escapeHtml(truck.doc_transfer_to_sap)}">📄 SAP ✓</span>`
-                : `<button class="btn btn-primary sap-btn" onclick="openSapTransferToSapModal(${truck.id})" title="Transfer documents to SAP OTC immediately">📄 Transfer to SAP</button>`;
+            const adminSapSection = truck.doc_transfer_to_sap
+                ? buildSapProgressiveWidget(truck, true)
+                : `<button class="btn btn-primary sap-btn" onclick="openSapTransferToSapModal(${truck.id})" title="Step 1: Transfer documents to SAP OTC immediately">📄 Transfer to SAP</button>`;
 
             if (truck.status === 'Waiting') {
                 actionButtons = `
                     <div class="sap-actions-wrap">
                         <button class="btn btn-primary" style="font-size: 11px; padding: 6px 10px;" onclick="openDoorModal(${truck.id})">📢 Call &amp; Door</button>
                         <button class="btn btn-danger" style="font-size: 11px; padding: 6px 10px;" onclick="cancelTruck(${truck.id})">Cancel</button>
-                        ${adminTransferToSapBtn}
+                        ${adminSapSection}
                     </div>
                 `;
             } else if (truck.status === 'Called') {
@@ -467,14 +467,14 @@ function renderTable() {
                         <button class="btn btn-primary" style="font-size: 11px; padding: 6px 10px;" onclick="recallTruck(${truck.id})" title="Play 3x Airport Announcement again">📢 Recall (${callCount}x)</button>
                         <button class="btn btn-warning" style="font-size: 11px; padding: 6px 10px;" onclick="startLoading(${truck.id})">▶ Start Loading</button>
                         <button class="btn btn-danger" style="font-size: 11px; padding: 6px 10px;" onclick="cancelTruck(${truck.id})">Cancel</button>
-                        ${adminTransferToSapBtn}
+                        ${adminSapSection}
                     </div>
                 `;
             } else if (truck.status === 'Loading') {
                 actionButtons = `
                     <div class="sap-actions-wrap">
                         <button class="btn btn-success" style="font-size: 11px; padding: 6px 10px;" onclick="completeLoading(${truck.id})">✓ Complete</button>
-                        ${adminTransferToSapBtn}
+                        ${adminSapSection}
                     </div>
                 `;
             } else if (truck.status === 'Completed') {
@@ -575,29 +575,6 @@ function renderTable() {
                 isStaleOver12Hours = true;
             }
         }
-
-        // Admin Force Depart (override all checks)
-function forceDepartTruck(id) {
-    if (!confirm('ADMIN OVERRIDE: Force depart this truck regardless of document status?')) return;
-    const reason = prompt('Enter audit reason for force departure (optional):');
-    fetch('/api/trucks/' + encodeURIComponent(id) + '/force-depart', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + getAuthToken()
-        },
-        body: JSON.stringify({ reason: reason || '' })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            loadTodayData();
-        } else {
-            alert('Force depart failed: ' + (data.error || 'Unknown error'));
-        }
-    })
-    .catch(err => alert('Network error: ' + err.message));
-}
 
         if (role === 'admin' && isStaleOver12Hours) {
             actionButtons += '<button type="button" class="btn btn-admin-quick-depart" onclick="openQuickDepartModal(' + truck.id + ')" title="Plant Admin Only: Clear stale truck waiting over 12 hours that physically left earlier"><span>⚡ Quick Depart</span></button>';
@@ -989,44 +966,76 @@ const SAP_ANALYSTS = [
     'Grant Gener', 'Gerwin Cristobal', 'Erick Gulinao', 'Roi Santos'
 ];
 
+// Admin Force Depart (override all checks)
+function forceDepartTruck(id) {
+    if (!confirm('ADMIN OVERRIDE: Force depart this truck regardless of document status?')) return;
+    const reason = prompt('Enter audit reason for force departure (optional):');
+    fetch('/api/trucks/' + encodeURIComponent(id) + '/force-depart', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + getAuthToken()
+        },
+        body: JSON.stringify({ reason: reason || '' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            loadTodayData();
+        } else {
+            alert('Force depart failed: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(err => alert('Network error: ' + err.message));
+}
+
 // Build Sample A progressive single-button SAP workflow widget (strict 9-step sequence, compact original column width)
 function buildSapProgressiveWidget(truck, isAdmin) {
     const doneChips = [];
     let completedCount = 0;
     let nextBtn = '';
 
-    if (truck.doc_transfer_to_sap) {
+    // Handle trucks that already started/finished SAP before the new Manual DR / D.O. / Products fields were added
+    const alreadyTransferred = !!truck.doc_transfer_to_warehouse;
+    const alreadyEnded = !!truck.sap_doc_end || alreadyTransferred;
+    const alreadyStarted = !!truck.sap_doc_start || alreadyEnded;
+
+    if (truck.doc_transfer_to_sap || alreadyStarted) {
         completedCount++;
-        doneChips.push(`<span title="Transferred to SAP at ${escapeHtml(truck.doc_transfer_to_sap)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;font-weight:700;">✓ SAP</span>`);
+        doneChips.push(`<span title="Transferred to SAP at ${escapeHtml(truck.doc_transfer_to_sap || 'Done')}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;font-weight:700;">✓ SAP</span>`);
     } else if (!nextBtn) {
         nextBtn = `<button class="btn btn-primary sap-btn" style="width:100%;font-weight:800;" onclick="openSapTransferToSapModal(${truck.id})" title="Step 1 of 9: Transfer documents to SAP OTC">📄 Transfer to SAP &rarr;</button>`;
     }
 
-    if (truck.doc_received_from_warehouse) {
+    if (truck.doc_received_from_warehouse || alreadyStarted) {
         completedCount++;
-        doneChips.push(`<span title="Received from Warehouse at ${escapeHtml(truck.doc_received_from_warehouse)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;font-weight:700;">✓ Recv</span>`);
+        doneChips.push(`<span title="Received from Warehouse at ${escapeHtml(truck.doc_received_from_warehouse || 'Done')}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;font-weight:700;">✓ Recv</span>`);
     } else if (!nextBtn) {
         nextBtn = `<button class="btn btn-primary sap-btn" style="width:100%;background:#0284c7;border-color:#0369a1;font-weight:800;" onclick="openSapReceivedModal(${truck.id})" title="Step 2 of 9: Verify physical receipt of documents from warehouse">📦 Document Received &rarr;</button>`;
     }
 
     if (truck.sap_analyst) {
         completedCount++;
-        const firstName = escapeHtml(truck.sap_analyst.split(' ')[0]);
+        const firstName = escapeHtml(String(truck.sap_analyst).split(' ')[0]);
         doneChips.push(isAdmin
             ? `<button type="button" onclick="openSapAnalystModal(${truck.id})" title="Admin Edit SAP Analyst: ${escapeHtml(truck.sap_analyst)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#e0f2fe;border:1px solid #7dd3fc;color:#0369a1;font-weight:800;cursor:pointer;">✓ ${firstName} ✎</button>`
             : `<span title="Assigned Analyst: ${escapeHtml(truck.sap_analyst)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#e0f2fe;border:1px solid #bae6fd;color:#0369a1;font-weight:700;">✓ ${firstName}</span>`);
-    } else if (!nextBtn) {
+    } else if (!alreadyStarted && !nextBtn) {
         nextBtn = `<button class="btn btn-primary sap-btn" style="width:100%;background:#0369a1;border-color:#075985;font-weight:800;" onclick="openSapAnalystModal(${truck.id})" title="Step 3 of 9: Assign SAP OTC Analyst">👤 Set Analyst &rarr;</button>`;
+    } else if (alreadyStarted) {
+        completedCount++;
     }
 
     if (truck.sap_manual_dr_recorder) {
         completedCount++;
-        const drShort = escapeHtml(truck.sap_manual_dr_recorder.split(' ')[0]);
+        const drShort = escapeHtml(String(truck.sap_manual_dr_recorder).split(' ')[0]);
         doneChips.push(isAdmin
             ? `<button type="button" onclick="openSapManualDrRecorderModal(${truck.id})" title="Admin Edit Recorder (Manual DR): ${escapeHtml(truck.sap_manual_dr_recorder)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f5f3ff;border:1px solid #c4b5fd;color:#6d28d9;font-weight:800;cursor:pointer;">✓ DR:${drShort} ✎</button>`
             : `<span title="Recorder (Manual DR): ${escapeHtml(truck.sap_manual_dr_recorder)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#f5f3ff;border:1px solid #ddd6fe;color:#6d28d9;font-weight:700;">✓ DR:${drShort}</span>`);
-    } else if (!nextBtn) {
+    } else if (!alreadyStarted && !nextBtn) {
         nextBtn = `<button class="btn sap-btn" style="width:100%;background:#6d28d9;border:1.5px solid #5b21b6;color:#fff;font-weight:800;" onclick="openSapManualDrRecorderModal(${truck.id})" title="Step 4 of 9: Confirm Recorder name from physical / manual DR">📝 Manual DR Recorder &rarr;</button>`;
+    } else if (alreadyStarted) {
+        completedCount++;
     }
 
     if (truck.sap_do_count) {
@@ -1034,8 +1043,10 @@ function buildSapProgressiveWidget(truck, isAdmin) {
         doneChips.push(isAdmin
             ? `<button type="button" onclick="openSapDoCountModal(${truck.id})" title="Admin Edit D.O. Count" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#ecfeff;border:1px solid #67e8f9;color:#0e7490;font-weight:800;cursor:pointer;">✓ ${truck.sap_do_count} D.O. ✎</button>`
             : `<span title="Delivery Orders: ${truck.sap_do_count}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#ecfeff;border:1px solid #a5f3fc;color:#0e7490;font-weight:700;">✓ ${truck.sap_do_count} D.O.</span>`);
-    } else if (!nextBtn) {
+    } else if (!alreadyStarted && !nextBtn) {
         nextBtn = `<button class="btn sap-btn" style="width:100%;background:#0e7490;border:1.5px solid #155e75;color:#fff;font-weight:800;" onclick="openSapDoCountModal(${truck.id})" title="Step 5 of 9: Select Number of D.O. (1-15)">📄 D.O. Count &rarr;</button>`;
+    } else if (alreadyStarted) {
+        completedCount++;
     }
 
     if (truck.sap_product_count) {
@@ -1043,25 +1054,27 @@ function buildSapProgressiveWidget(truck, isAdmin) {
         doneChips.push(isAdmin
             ? `<button type="button" onclick="openSapProductCountModal(${truck.id})" title="Admin Edit Products Count" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#ecfdf5;border:1px solid #6ee7b7;color:#047857;font-weight:800;cursor:pointer;">✓ ${truck.sap_product_count} Products ✎</button>`
             : `<span title="Products Loaded: ${truck.sap_product_count}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-weight:700;">✓ ${truck.sap_product_count} Products</span>`);
-    } else if (!nextBtn) {
+    } else if (!alreadyStarted && !nextBtn) {
         nextBtn = `<button class="btn sap-btn" style="width:100%;background:#047857;border:1.5px solid #065f46;color:#fff;font-weight:800;" onclick="openSapProductCountModal(${truck.id})" title="Step 6 of 9: Select Number of Products (1-15)">📦 Products &rarr;</button>`;
+    } else if (alreadyStarted) {
+        completedCount++;
     }
 
-    if (truck.sap_doc_start) {
+    if (alreadyStarted) {
         completedCount++;
-        doneChips.push(`<span title="Started at ${escapeHtml(truck.sap_doc_start)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-weight:700;">✓ Started</span>`);
+        doneChips.push(`<span title="Started at ${escapeHtml(truck.sap_doc_start || 'Done')}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-weight:700;">✓ Started</span>`);
     } else if (!nextBtn) {
         nextBtn = `<button class="btn btn-warning sap-btn" style="width:100%;background:#d97706;border-color:#b45309;color:#fff;font-weight:800;" onclick="openSapDocStartModal(${truck.id})" title="Step 7 of 9: Record documentation start time">▶ Document Start &rarr;</button>`;
     }
 
-    if (truck.sap_doc_end) {
+    if (alreadyEnded) {
         completedCount++;
-        doneChips.push(`<span title="Ended at ${escapeHtml(truck.sap_doc_end)}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-weight:700;">✓ Ended</span>`);
+        doneChips.push(`<span title="Ended at ${escapeHtml(truck.sap_doc_end || 'Done')}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-weight:700;">✓ Ended</span>`);
     } else if (!nextBtn) {
         nextBtn = `<button class="btn btn-success sap-btn" style="width:100%;font-weight:800;" onclick="openSapDocEndModal(${truck.id})" title="Step 8 of 9: Record documentation completion time">✅ Document End &rarr;</button>`;
     }
 
-    if (truck.doc_transfer_to_warehouse) {
+    if (alreadyTransferred) {
         completedCount++;
     } else if (!nextBtn) {
         nextBtn = `<button class="btn btn-primary sap-btn" style="width:100%;background:#1e40af;border-color:#1e3a8a;font-weight:800;" onclick="openSapTransferWarehouseModal(${truck.id})" title="Step 9 of 9: Transfer processed documents back to Warehouse">🏭 Transfer to WH &rarr;</button>`;

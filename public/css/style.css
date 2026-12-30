@@ -712,6 +712,8 @@ tr:hover {
     /* Table & Actions */
     .table-container {
         overflow-x: auto !important;
+        overflow-y: visible !important;
+        max-height: none !important;
         -webkit-overflow-scrolling: touch !important;
     }
 

@@ -1049,14 +1049,14 @@
             .th-bar .cnt { font-size: 8.5px; }
             .swipe-indicator-pill { display: inline-flex !important; }
 
-            /* Smooth horizontal touch scroll with visible accent scrollbar */
+            /* Smooth horizontal touch scroll with full vertical list visibility on mobile */
             .tw {
                 overflow-x: auto !important;
-                overflow-y: auto !important;
+                overflow-y: visible !important;
                 -webkit-overflow-scrolling: touch !important;
                 touch-action: pan-x pan-y !important;
                 border-radius: 0 0 6px 6px;
-                max-height: 480px;
+                max-height: none !important;
             }
             .tw::-webkit-scrollbar {
                 height: 6px !important;
