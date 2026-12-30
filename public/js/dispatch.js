@@ -2399,22 +2399,24 @@ setInterval(check1HourOverdueDepartures, 15 * 1000);
 setInterval(check1HourOverdueSapDocEnd, 15 * 1000);
 
 // =============================================================
-// ONE-TIME SYSTEM UPDATE NOTICE (Role-Aware, 0 Bandwidth via localStorage)
+// ONE-TIME SYSTEM UPDATE NOTICE (Role-Aware, Auto-Pop via Socket + Load, 0 Bandwidth)
 // =============================================================
-const SYSTEM_UPDATE_NOTICE_KEY = 'mhc_system_update_notice_2026_12_31';
+const SYSTEM_UPDATE_NOTICE_KEY = 'mhc_system_update_notice_2026_12_31_v2';
 
-function showSystemUpdateNoticeIfUnseen() {
+function showSystemUpdateNoticeIfUnseen(versionOverride) {
     try {
         const user = window.currentUser || (typeof getAuthUser === 'function' ? getAuthUser() : null);
         const role = String((user && user.role) || '').toLowerCase().trim();
         const uname = String((user && user.username) || '').toLowerCase().trim();
         if (!role && !uname) return;
 
-        const storageKey = `${SYSTEM_UPDATE_NOTICE_KEY}_${uname || role}`;
+        const keyPrefix = versionOverride ? `mhc_system_update_notice_${versionOverride}` : SYSTEM_UPDATE_NOTICE_KEY;
+        const storageKey = `${keyPrefix}_${uname || role}`;
         if (localStorage.getItem(storageKey) === '1') return;
 
         const modal = document.getElementById('systemUpdateNoticeModal');
         if (!modal) return;
+        modal.dataset.activeNoticeKey = storageKey;
 
         // Hide "Direct Transfer to SAP & Manual DR Recorder" item for dispatcher1 / dispatcher2
         const directSapItem = document.getElementById('updateItemDirectSapTransfer');
@@ -2435,18 +2437,24 @@ function showSystemUpdateNoticeIfUnseen() {
 }
 
 function dismissSystemUpdateNotice() {
+    const modal = document.getElementById('systemUpdateNoticeModal');
     try {
         const user = window.currentUser || (typeof getAuthUser === 'function' ? getAuthUser() : null);
         const role = String((user && user.role) || '').toLowerCase().trim();
         const uname = String((user && user.username) || '').toLowerCase().trim();
-        const storageKey = `${SYSTEM_UPDATE_NOTICE_KEY}_${uname || role || 'staff'}`;
+        const storageKey = (modal && modal.dataset.activeNoticeKey) || `${SYSTEM_UPDATE_NOTICE_KEY}_${uname || role || 'staff'}`;
         localStorage.setItem(storageKey, '1');
     } catch (e) {}
-    const modal = document.getElementById('systemUpdateNoticeModal');
     if (modal) modal.classList.remove('show');
 }
 
-setTimeout(showSystemUpdateNoticeIfUnseen, 1200);
+if (typeof socket !== 'undefined' && socket) {
+    socket.on('system_update_notice', (data) => {
+        showSystemUpdateNoticeIfUnseen(data && data.version);
+    });
+}
+
+setTimeout(() => showSystemUpdateNoticeIfUnseen(), 900);
 
 function playNotificationBeep() {
     if (typeof isAudioMuted === 'function' && isAudioMuted()) return;

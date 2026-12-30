@@ -2618,8 +2618,10 @@ app.get('/sap-leaderboard', (req, res) => res.sendFile('sap-leaderboard.html', {
 app.get('/sap-stats', (req, res) => res.sendFile('sap-stats.html', { root: PUBLIC_DIR }));
 
 // WebSockets connection
+const ACTIVE_SYSTEM_UPDATE_VERSION = '2026_12_31_v2';
 io.on('connection', (socket) => {
     console.log('Client connected:', socket.id);
+    socket.emit('system_update_notice', { version: ACTIVE_SYSTEM_UPDATE_VERSION });
     socket.on('disconnect', () => {
         console.log('Client disconnected:', socket.id);
     });
