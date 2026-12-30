@@ -2398,6 +2398,56 @@ function check1HourOverdueSapDocEnd() {
 setInterval(check1HourOverdueDepartures, 15 * 1000);
 setInterval(check1HourOverdueSapDocEnd, 15 * 1000);
 
+// =============================================================
+// ONE-TIME SYSTEM UPDATE NOTICE (Role-Aware, 0 Bandwidth via localStorage)
+// =============================================================
+const SYSTEM_UPDATE_NOTICE_KEY = 'mhc_system_update_notice_2026_12_31';
+
+function showSystemUpdateNoticeIfUnseen() {
+    try {
+        const user = window.currentUser || (typeof getAuthUser === 'function' ? getAuthUser() : null);
+        const role = String((user && user.role) || '').toLowerCase().trim();
+        const uname = String((user && user.username) || '').toLowerCase().trim();
+        if (!role && !uname) return;
+
+        const storageKey = `${SYSTEM_UPDATE_NOTICE_KEY}_${uname || role}`;
+        if (localStorage.getItem(storageKey) === '1') return;
+
+        const modal = document.getElementById('systemUpdateNoticeModal');
+        if (!modal) return;
+
+        // Hide "Direct Transfer to SAP & Manual DR Recorder" item for dispatcher1 / dispatcher2
+        const directSapItem = document.getElementById('updateItemDirectSapTransfer');
+        const isDispatcher = role === 'dispatcher' || uname === 'dispatcher1' || uname === 'dispatcher2';
+        if (directSapItem) {
+            directSapItem.style.display = isDispatcher ? 'none' : 'flex';
+        }
+
+        // Show "View SAP Stats" shortcut only for Admin & SAP Analyst
+        const statsBtn = document.getElementById('btnUpdateNoticeSapStats');
+        if (statsBtn) {
+            const canViewStats = role === 'admin' || role === 'sapanalyst' || uname === 'sapanalyst';
+            statsBtn.style.display = canViewStats ? 'inline-flex' : 'none';
+        }
+
+        modal.classList.add('show');
+    } catch (e) {}
+}
+
+function dismissSystemUpdateNotice() {
+    try {
+        const user = window.currentUser || (typeof getAuthUser === 'function' ? getAuthUser() : null);
+        const role = String((user && user.role) || '').toLowerCase().trim();
+        const uname = String((user && user.username) || '').toLowerCase().trim();
+        const storageKey = `${SYSTEM_UPDATE_NOTICE_KEY}_${uname || role || 'staff'}`;
+        localStorage.setItem(storageKey, '1');
+    } catch (e) {}
+    const modal = document.getElementById('systemUpdateNoticeModal');
+    if (modal) modal.classList.remove('show');
+}
+
+setTimeout(showSystemUpdateNoticeIfUnseen, 1200);
+
 function playNotificationBeep() {
     if (typeof isAudioMuted === 'function' && isAudioMuted()) return;
     try {
