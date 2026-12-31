@@ -273,7 +273,7 @@ function exportExcel() {
         { label: 'Date', w: 82, bg: '#166534' },
         { label: 'Truck / Plate Number', w: 98, bg: '#166534' },
         { label: 'Driver Name', w: 108, bg: '#166534' },
-        { label: 'Warehouse Recorder', w: 100, bg: '#0369a1' },
+        { label: 'Warehouse Recorder', w: 100, bg: '#15803d' },
         { label: 'Recorder (Manual DR)', w: 104, bg: '#5b21b6' },
         { label: 'Company / Hauler', w: 108, bg: '#166534' },
         { label: 'Contact Number', w: 92, bg: '#166534' },
@@ -282,18 +282,18 @@ function exportExcel() {
         { label: 'Reference / FO / SO', w: 94, bg: '#166534' },
         { label: 'Priority Category', w: 84, bg: '#166534' },
         { label: 'Loading Door', w: 70, bg: '#166534' },
-        { label: 'Arrival Time', w: 80, bg: '#0f172a' },
-        { label: 'Called Time', w: 80, bg: '#0f172a' },
-        { label: 'Times Called', w: 68, bg: '#0f172a' },
-        { label: 'Loading Time', w: 80, bg: '#0f172a' },
-        { label: 'Completed Time', w: 82, bg: '#0f172a' },
-        { label: 'Doc Transfer to SAP', w: 84, bg: '#1e3a8a' },
-        { label: 'Doc Received from Warehouse', w: 92, bg: '#1e3a8a' },
-        { label: 'SAP Analyst / OTC', w: 104, bg: '#1e3a8a' },
-        { label: 'SAP Doc Start', w: 80, bg: '#1e3a8a' },
-        { label: 'SAP Doc End', w: 80, bg: '#1e3a8a' },
+        { label: 'Arrival Time', w: 80, bg: '#14532d' },
+        { label: 'Called Time', w: 80, bg: '#14532d' },
+        { label: 'Times Called', w: 68, bg: '#14532d' },
+        { label: 'Loading Time', w: 80, bg: '#14532d' },
+        { label: 'Completed Time', w: 82, bg: '#14532d' },
+        { label: 'Doc Transfer to SAP', w: 84, bg: '#15803d' },
+        { label: 'Doc Received from Warehouse', w: 92, bg: '#15803d' },
+        { label: 'SAP Analyst / OTC', w: 104, bg: '#15803d' },
+        { label: 'SAP Doc Start', w: 80, bg: '#15803d' },
+        { label: 'SAP Doc End', w: 80, bg: '#15803d' },
         { label: 'SAP Duration (Hrs/Mins)', w: 92, bg: '#047857' },
-        { label: 'Remarks', w: 150, bg: '#334155' }
+        { label: 'Remarks', w: 150, bg: '#14532d' }
     ];
 
     const lastColLetter = colIndexToLetter(cols.length);
@@ -317,7 +317,7 @@ function exportExcel() {
             escapeHtml(t.date || ''),
             `<b>${escapeHtml(t.truck_number || '')}</b>`,
             escapeHtml(t.driver_name || ''),
-            `<span style="color:#0369a1;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
+            `<span style="color:#15803d;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
             `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
             escapeHtml(t.company || ''),
             escapeHtml(t.contact || ''),
@@ -398,14 +398,14 @@ function exportExcel() {
   <table>
     <colgroup>${colGroupHtml}</colgroup>
     <tr style="height:26pt;">
-      <td rowspan="3" align="center" valign="middle" style="background:#ffffff;text-align:center;vertical-align:middle;padding:2px;border:1px solid #0f172a;">${logoHtml}</td>
-      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 12px;border:1px solid #0f172a;text-align:left;vertical-align:middle;">&nbsp;MAY HARVEST CORPORATION</td>
+      <td rowspan="3" align="center" valign="middle" style="background:#ffffff;text-align:center;vertical-align:middle;padding:2px;border:1px solid #14532d;">${logoHtml}</td>
+      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#14532d;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 12px;border:1px solid #14532d;text-align:left;vertical-align:middle;">&nbsp;MAY HARVEST CORPORATION</td>
     </tr>
     <tr style="height:19pt;">
-      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 12px;border:1px solid #1e3a8a;text-align:left;vertical-align:middle;">&nbsp;Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
+      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#15803d;color:#dcfce7;font-size:10pt;font-weight:bold;padding:3px 12px;border:1px solid #15803d;text-align:left;vertical-align:middle;">&nbsp;Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
     </tr>
     <tr style="height:18pt;">
-      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 12px;border:1px solid #cbd5e1;text-align:left;vertical-align:middle;">&nbsp;Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
+      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#f0fdf4;color:#14532d;font-size:9pt;padding:3px 12px;border:1px solid #bbf7d0;text-align:left;vertical-align:middle;">&nbsp;Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
     </tr>
     <tr style="height:6pt;"><td colspan="${cols.length}" style="height:6pt;background:#ffffff;border:none;"></td></tr>
     <tr style="height:28pt;">${thHtml}</tr>
