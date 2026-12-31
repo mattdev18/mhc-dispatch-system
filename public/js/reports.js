@@ -287,7 +287,7 @@ function exportExcel() {
         { label: 'SAP Analyst / OTC', w: 104, bg: '#1e3a8a' },
         { label: 'SAP Doc Start', w: 80, bg: '#1e3a8a' },
         { label: 'SAP Doc End', w: 80, bg: '#1e3a8a' },
-        { label: 'SAP Duration (Mins)', w: 86, bg: '#047857' },
+        { label: 'SAP Duration (Hrs/Mins)', w: 92, bg: '#047857' },
         { label: 'Remarks', w: 150, bg: '#334155' }
     ];
 
@@ -463,7 +463,7 @@ function exportCSV() {
         "Priority Category", "Loading Door", "Arrival Time", "Called Time",
         "Times Called", "Loading Time", "Completed Time",
         "Doc Transfer to SAP", "Doc Received from Warehouse",
-        "SAP Analyst / OTC", "SAP Doc Start", "SAP Doc End", "SAP Duration (Mins)", "Remarks"
+        "SAP Analyst / OTC", "SAP Doc Start", "SAP Doc End", "SAP Duration (Hrs/Mins)", "Remarks"
     ];
 
     const rows = reportTrucks.map(t => [
@@ -522,8 +522,20 @@ function calcSapDurationText(startStr, endStr) {
     if (s === null || e === null) return '';
     let diff = e - s;
     if (diff < 0) diff += 1440;
-    if (diff > 720) return '';
-    return `${diff.toFixed(1)} mins`;
+    if (diff >= 1440) return '';
+    if (diff < 60) {
+        return `${diff.toFixed(1)} mins`;
+    }
+    let hrs = Math.floor(diff / 60);
+    let remMins = Math.round(diff % 60);
+    if (remMins === 60) {
+        hrs += 1;
+        remMins = 0;
+    }
+    const hrLabel = hrs === 1 ? 'hr' : 'hrs';
+    if (remMins === 0) return `${hrs} ${hrLabel}`;
+    const minLabel = remMins === 1 ? 'min' : 'mins';
+    return `${hrs} ${hrLabel} ${remMins} ${minLabel}`;
 }
 
 function escapeHtml(str) {
