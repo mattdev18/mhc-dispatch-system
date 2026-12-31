@@ -192,20 +192,41 @@ function renderReportTable(trucks) {
     }).join('');
 }
 
-// Helper: convert already-cached navbar MHC logo to base64 data URL (0 extra network requests)
-function getCachedMhcLogoDataUrl() {
+// Helper: convert already-cached navbar MHC logo to pure base64 PNG (0 extra network requests)
+// Preserves exact 360x412 aspect ratio on a crisp white pad so it renders cleanly in Excel
+function getCachedMhcLogoBase64() {
     try {
         const img = document.querySelector('img.mhc-logo');
-        if (!img || !img.complete || !img.naturalWidth) return '';
+        if (!img || !img.complete || !img.naturalWidth) return null;
+        const targetH = 110;
+        const ratio = img.naturalWidth / img.naturalHeight;
+        const targetW = Math.round(targetH * ratio);
+        const pad = 10;
         const canvas = document.createElement('canvas');
-        canvas.width = 64;
-        canvas.height = 64;
+        canvas.width = targetW + pad * 2;
+        canvas.height = targetH + pad * 2;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, 64, 64);
-        return canvas.toDataURL('image/png');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, pad, pad, targetW, targetH);
+        const dataUrl = canvas.toDataURL('image/png');
+        const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+        return {
+            base64,
+            displayW: Math.round(canvas.width * 0.45),
+            displayH: Math.round(canvas.height * 0.45)
+        };
     } catch (e) {
-        return '';
+        return null;
     }
+}
+
+function wrapBase64Lines(b64, lineLen = 76) {
+    const out = [];
+    for (let i = 0; i < b64.length; i += lineLen) {
+        out.push(b64.slice(i, i + lineLen));
+    }
+    return out.join('\r\n');
 }
 
 // ── Export to Compact Branded Official Report (.xls) with MHC Logo & Zero Horizontal Scroll ──
@@ -216,7 +237,7 @@ function exportExcel() {
         return;
     }
 
-    const logoDataUrl = getCachedMhcLogoDataUrl();
+    const logoInfo = getCachedMhcLogoBase64();
     const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
@@ -289,14 +310,14 @@ function exportExcel() {
         }).join('')}</tr>`;
     }).join('');
 
-    const logoHtml = logoDataUrl
-        ? `<img src="${logoDataUrl}" width="42" height="42" style="vertical-align:middle;" alt="MHC Logo" />`
-        : '';
+    const logoLocation = 'file:///C:/mhc-logo.png';
+    const logoHtml = logoInfo
+        ? `<img src="${logoLocation}" width="${logoInfo.displayW}" height="${logoInfo.displayH}" style="vertical-align:middle;" alt="May Harvest Corporation" />`
+        : '<b style="color:#166534;font-size:11pt;">MHC</b>';
 
-    const htmlDoc = `
-<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    const htmlDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
-<meta charset="UTF-8">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>MHC Dispatch Report</x:Name><x:WorksheetOptions><x:FitToPage/><x:Print><x:FitWidth>1</x:FitWidth><x:FitHeight>0</x:FitHeight></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
 <style>
   body { font-family: Calibri, Arial, sans-serif; margin: 0; }
@@ -306,15 +327,15 @@ function exportExcel() {
 <body>
   <table>
     <colgroup>${colGroupHtml}</colgroup>
-    <tr>
-      <td colspan="2" rowspan="3" style="background:#0f172a;text-align:center;vertical-align:middle;padding:5px;border:1px solid #0f172a;">${logoHtml}</td>
-      <td colspan="${cols.length - 2}" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 10px;border:1px solid #0f172a;">MAY HARVEST CORPORATION</td>
+    <tr style="height:24pt;">
+      <td colspan="2" rowspan="3" style="background:#ffffff;text-align:center;vertical-align:middle;padding:4px;border:1px solid #0f172a;">${logoHtml}</td>
+      <td colspan="${cols.length - 2}" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 10px;border:1px solid #0f172a;vertical-align:middle;">MAY HARVEST CORPORATION</td>
     </tr>
-    <tr>
-      <td colspan="${cols.length - 2}" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 10px;border:1px solid #1e3a8a;">Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
+    <tr style="height:18pt;">
+      <td colspan="${cols.length - 2}" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 10px;border:1px solid #1e3a8a;vertical-align:middle;">Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
     </tr>
-    <tr>
-      <td colspan="${cols.length - 2}" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 10px;border:1px solid #cbd5e1;">Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
+    <tr style="height:18pt;">
+      <td colspan="${cols.length - 2}" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 10px;border:1px solid #cbd5e1;vertical-align:middle;">Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
     </tr>
     <tr><td colspan="${cols.length}" style="height:5px;"></td></tr>
     <tr>${thHtml}</tr>
@@ -323,7 +344,34 @@ function exportExcel() {
 </body>
 </html>`;
 
-    const blob = new Blob(['\uFEFF' + htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    // Package as native Microsoft Excel MHTML multipart/related so embedded PNG logo renders reliably offline
+    let fileContent = '\uFEFF' + htmlDoc;
+    if (logoInfo && logoInfo.base64) {
+        const boundary = '----=_MHC_OFFICIAL_REPORT_PART';
+        fileContent = [
+            'MIME-Version: 1.0',
+            `Content-Type: multipart/related; boundary="${boundary}"`,
+            '',
+            `--${boundary}`,
+            'Content-Location: file:///C:/report.htm',
+            'Content-Transfer-Encoding: 8bit',
+            'Content-Type: text/html; charset="utf-8"',
+            '',
+            htmlDoc,
+            '',
+            `--${boundary}`,
+            `Content-Location: ${logoLocation}`,
+            'Content-Transfer-Encoding: base64',
+            'Content-Type: image/png',
+            '',
+            wrapBase64Lines(logoInfo.base64),
+            '',
+            `--${boundary}--`,
+            ''
+        ].join('\r\n');
+    }
+
+    const blob = new Blob([fileContent], { type: 'application/vnd.ms-excel;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
