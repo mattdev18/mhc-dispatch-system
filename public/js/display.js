@@ -39,10 +39,8 @@ function toggleSound() {
     isSoundActive = true;
     const btn = document.getElementById('soundBtn');
     if (btn) {
-        btn.innerHTML = '✓ Audio: On';
-        btn.style.background = 'rgba(34, 197, 94, 0.2)';
-        btn.style.color = '#86efac';
-        btn.style.borderColor = '#22c55e';
+        btn.classList.add('audio-on');
+        btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><span>AUDIO: ON</span>`;
     }
     updateTvVoiceOptions();
     playChime(); // test chime feedback
@@ -72,7 +70,7 @@ function updateTvVoiceOptions() {
         const opt = document.createElement('option');
         opt.value = v.voiceURI || v.name;
         const isFem = femaleRegex.test(v.name) || v.name.includes('Google');
-        opt.textContent = `👩 ${v.name} (${v.lang})${isFem ? ' — Female Airport' : ''}`;
+        opt.textContent = `${v.name} (${v.lang})${isFem ? ' — Broadcast Voice' : ''}`;
         if (currentFemale && (v.voiceURI === currentFemale.voiceURI || v.name === currentFemale.name)) {
             opt.selected = true;
         }
@@ -91,7 +89,7 @@ if ('speechSynthesis' in window) {
     window.speechSynthesis.onvoiceschanged = updateTvVoiceOptions;
 }
 
-// Socket Events
+// Socket Events (debounced + hidden-tab paused for ultra-low bandwidth)
 let displaySyncTimer = null;
 let displaySyncPendingHidden = false;
 function scheduleFetchQueueData() {
@@ -144,15 +142,12 @@ async function fetchQueueData() {
             const allTrucks = trucksData.trucks || [];
             renderTicker(allTrucks);
 
-            // 1. Check if there is an actively CALLED truck (must proceed to door)
             const calledTrucks = allTrucks.filter(t => t.status === 'Called');
             if (calledTrucks.length > 0) {
                 const activeCall = calledTrucks[calledTrucks.length - 1];
                 lastCalledTruck = activeCall;
                 displayNowCalling(activeCall);
             } else {
-                // 2. No truck is currently called (e.g. previous truck has already started loading!)
-                // Switch left hero box to: STANDBY / NEXT TO BE CALLED (Option 1)
                 lastCalledTruck = null;
                 const waitingTrucks = allTrucks.filter(t => t.status === 'Waiting');
                 waitingTrucks.sort((a, b) => new Date(a.arrival_timestamp) - new Date(b.arrival_timestamp));
@@ -173,112 +168,115 @@ async function fetchQueueData() {
     }
 }
 
+function formatDoorCode(doorNum) {
+    const n = Number(doorNum);
+    if (!n) return 'DISPATCH BAY';
+    return `DOOR ${n < 10 ? '0' + n : n}`;
+}
+
+const ARROW_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12h14M13 5l7 7-7 7"/></svg>`;
+const BAY_READY_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h10"/></svg>`;
+
 // Update Now Calling Panel (Active Call Mode)
 function displayNowCalling(truck) {
     if (!truck) return;
 
     const panel = document.getElementById('callingPanel');
     if (panel) {
-        panel.classList.remove('standby');
-        panel.style.animation = 'none';
-        void panel.offsetWidth; // trigger reflow
-        panel.style.animation = 'tvGlow 1.5s 3 alternate';
+        panel.classList.remove('standby', 'call-flash');
+        void panel.offsetWidth;
+        panel.classList.add('call-flash');
     }
 
-    const badge = document.getElementById('callingBadge');
-    if (badge) badge.textContent = 'NOW CALLING';
+    const badgeText = document.getElementById('callingBadgeText');
+    if (badgeText) badgeText.textContent = 'NOW CALLING';
+
+    const eyebrow = document.getElementById('callingEyebrow');
+    if (eyebrow) eyebrow.textContent = 'QUEUE NUMBER';
 
     document.getElementById('callingQueue').textContent = truck.queue;
     document.getElementById('callingPlate').textContent = truck.truck_number;
-    document.getElementById('callingDoor').textContent = truck.loading_door 
-        ? `PROCEED TO: DOOR ${truck.loading_door}` 
-        : 'PROCEED TO DISPATCH BAY';
-    document.getElementById('callingDriver').textContent = `Driver: ${truck.driver_name}`;
-    document.getElementById('callingLoad').textContent = `${truck.load_type} • Destination: ${truck.destination}`;
+    document.getElementById('callingDoor').innerHTML = truck.loading_door
+        ? `<span class="tv-door-prefix">PROCEED TO</span>${ARROW_SVG}<span>${formatDoorCode(truck.loading_door)}</span>`
+        : `<span class="tv-door-prefix">PROCEED TO</span>${ARROW_SVG}<span>DISPATCH BAY</span>`;
+    document.getElementById('callingDriver').textContent = truck.driver_name || '—';
+    document.getElementById('callingLoad').textContent = `${truck.load_type || 'Cargo'} · ${truck.destination || '—'}`;
 
-    // Update Call Counter Badge
     const countBadge = document.getElementById('callingCountBadge');
     if (countBadge) {
         const count = Number(truck.call_count) || 1;
         countBadge.style.display = 'inline-block';
         if (count === 1) {
-            countBadge.style.background = 'rgba(34, 197, 94, 0.2)';
-            countBadge.style.color = '#86efac';
-            countBadge.style.border = '1px solid #22c55e';
-            countBadge.textContent = '📢 1st Call';
+            countBadge.style.background = 'rgba(22, 163, 74, 0.16)';
+            countBadge.style.color = '#4ADE80';
+            countBadge.style.border = '1px solid rgba(34, 197, 94, 0.38)';
+            countBadge.textContent = '1ST CALL';
         } else if (count === 2) {
-            countBadge.style.background = 'rgba(245, 158, 11, 0.25)';
-            countBadge.style.color = '#fde047';
-            countBadge.style.border = '1px solid #eab308';
-            countBadge.textContent = '⚠️ 2nd Call';
+            countBadge.style.background = 'rgba(245, 158, 11, 0.16)';
+            countBadge.style.color = '#FCD34D';
+            countBadge.style.border = '1px solid rgba(245, 158, 11, 0.42)';
+            countBadge.textContent = '2ND CALL';
         } else {
-            countBadge.style.background = 'rgba(239, 68, 68, 0.3)';
-            countBadge.style.color = '#fca5a5';
-            countBadge.style.border = '1px solid #ef4444';
-            countBadge.textContent = `🚨 ${count}rd Call (Final Call)`;
+            countBadge.style.background = 'rgba(245, 158, 11, 0.28)';
+            countBadge.style.color = '#FEF08A';
+            countBadge.style.border = '1px solid #F59E0B';
+            countBadge.textContent = `FINAL CALL (${count}X)`;
         }
     }
 }
 
-// Standby / Next In Line Mode (Option 1)
-function displayStandbyNextUp(truck, waitingCount, statsData) {
+// Standby / Next In Line Mode
+function displayStandbyNextUp(truck, waitingCount) {
     const panel = document.getElementById('callingPanel');
     if (panel) {
+        panel.classList.remove('call-flash');
         panel.classList.add('standby');
-        panel.style.animation = 'none';
     }
 
-    const badge = document.getElementById('callingBadge');
-    if (badge) badge.textContent = '⏳ STANDBY • NEXT UP';
+    const badgeText = document.getElementById('callingBadgeText');
+    if (badgeText) badgeText.textContent = 'STANDBY · NEXT UP';
+
+    const eyebrow = document.getElementById('callingEyebrow');
+    if (eyebrow) eyebrow.textContent = 'NEXT QUEUE NUMBER';
 
     const countBadge = document.getElementById('callingCountBadge');
     if (countBadge) {
         countBadge.style.display = 'inline-block';
-        countBadge.style.background = 'rgba(56, 189, 248, 0.2)';
-        countBadge.style.color = '#7dd3fc';
-        countBadge.style.border = '1px solid #38bdf8';
-        countBadge.textContent = `1st of ${waitingCount} in Staging`;
+        countBadge.style.background = '#141B24';
+        countBadge.style.color = '#94A3B8';
+        countBadge.style.border = '1px solid #263242';
+        countBadge.textContent = `1ST OF ${waitingCount} IN STAGING`;
     }
 
     document.getElementById('callingQueue').textContent = truck.queue;
     document.getElementById('callingPlate').textContent = truck.truck_number;
-    document.getElementById('callingDoor').textContent = 'STANDBY AT STAGING AREA';
-    document.getElementById('callingDriver').textContent = `Driver: ${truck.driver_name} • ${truck.company || '—'}`;
-
-    const loadEl = document.getElementById('callingLoad');
-    if (loadEl) {
-        loadEl.innerHTML = `
-            <span>${escapeHtml(truck.load_type)} • Destination: ${escapeHtml(truck.destination)}</span>
-            <div style="margin-top: 8px; font-size: 13px; color: #38bdf8; font-weight: 600;">
-                Please prepare at staging. You will be paged via speaker once a dock door opens.
-            </div>
-        `;
-    }
+    document.getElementById('callingDoor').innerHTML = `<span class="tv-door-prefix">STAGING AREA</span><span>· PLEASE STANDBY</span>`;
+    document.getElementById('callingDriver').textContent = `${truck.driver_name || '—'}${truck.company ? ' · ' + truck.company : ''}`;
+    document.getElementById('callingLoad').textContent = `${truck.load_type || 'Cargo'} · ${truck.destination || '—'}`;
 }
 
 // All Clear Mode (No trucks waiting)
-function displayAllClear(statsData) {
+function displayAllClear() {
     const panel = document.getElementById('callingPanel');
     if (panel) {
+        panel.classList.remove('call-flash');
         panel.classList.add('standby');
-        panel.style.animation = 'none';
     }
 
-    const badge = document.getElementById('callingBadge');
-    if (badge) badge.textContent = '✓ DOCKS IN OPERATION';
+    const badgeText = document.getElementById('callingBadgeText');
+    if (badgeText) badgeText.textContent = 'DOCKS IN OPERATION';
+
+    const eyebrow = document.getElementById('callingEyebrow');
+    if (eyebrow) eyebrow.textContent = 'QUEUE STATUS';
 
     const countBadge = document.getElementById('callingCountBadge');
     if (countBadge) countBadge.style.display = 'none';
 
     document.getElementById('callingQueue').textContent = '---';
     document.getElementById('callingPlate').textContent = 'STAGING CLEAR';
-    document.getElementById('callingDoor').textContent = 'ALL QUEUED TRUCKS SERVED';
-    document.getElementById('callingDriver').textContent = 'Plant logistics operating smoothly.';
-
-    const loadEl = document.getElementById('callingLoad');
-    if (loadEl) {
-        loadEl.innerHTML = `<span style="color: #94a3b8;">Gate registration is open for incoming trucks.</span>`;
-    }
+    document.getElementById('callingDoor').innerHTML = `<span>ALL QUEUED TRUCKS SERVED</span>`;
+    document.getElementById('callingDriver').textContent = 'Plant logistics operating smoothly';
+    document.getElementById('callingLoad').textContent = 'Gate registration open for incoming trucks';
 }
 
 // Render 8 Loading Doors on TV
@@ -297,18 +295,18 @@ function renderDoors(activeTruckList) {
 
     for (let door = 1; door <= 8; door++) {
         const truck = doorMap[door];
+        const doorLabel = `DOOR 0${door}`;
 
         if (!truck) {
             html += `
                 <div class="tv-door-box vacant">
                     <div class="tv-door-top">
-                        <span class="tv-door-num">DOOR 0${door}</span>
-                        <span class="tv-door-status" style="background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3);">
-                            🟢 AVAILABLE
-                        </span>
+                        <span class="tv-door-num">${doorLabel}</span>
+                        <span class="tv-door-status st-vacant">AVAILABLE</span>
                     </div>
-                    <div style="text-align: center; color: #64748b; font-size: 13.5px; margin: auto; font-weight: 700; letter-spacing: 0.5px;">
-                        BAY READY
+                    <div class="tv-door-vacant-body">
+                        ${BAY_READY_SVG}
+                        <span>BAY READY</span>
                     </div>
                 </div>
             `;
@@ -316,30 +314,31 @@ function renderDoors(activeTruckList) {
             occupiedCount++;
             const isCalled = truck.status === 'Called';
             const boxClass = isCalled ? 'tv-door-box called' : 'tv-door-box loading';
-            const statusColor = isCalled ? '#f59e0b' : '#ea580c';
-            const statusBadgeText = isCalled ? '📢 CALLED' : '🚛 LOADING';
-            const callBadgeText = (isCalled && truck.call_count && Number(truck.call_count) > 1)
-                ? ` (${truck.call_count}x)`
+            const pillClass = isCalled ? 'st-called' : 'st-loading';
+            const callSuffix = (isCalled && truck.call_count && Number(truck.call_count) > 1)
+                ? ` (${truck.call_count}X)`
                 : '';
+            const statusText = isCalled ? `CALLED${callSuffix}` : 'LOADING';
+            const loadMeta = [truck.load_type, truck.destination].filter(Boolean).join(' · ') || '—';
 
             html += `
                 <div class="${boxClass}">
                     <div class="tv-door-top">
-                        <span class="tv-door-num">DOOR 0${door}</span>
-                        <span class="tv-door-status" style="background: ${statusColor}; color: white;">
-                            ${statusBadgeText}${callBadgeText}
-                        </span>
+                        <span class="tv-door-num">${doorLabel}</span>
+                        <span class="tv-door-status ${pillClass}">${statusText}</span>
                     </div>
-                    <div class="tv-door-plate">${escapeHtml(truck.truck_number)}</div>
-                    <div class="tv-door-queue">${escapeHtml(truck.queue)} • ${escapeHtml(truck.driver_name)}</div>
-                    <div class="tv-door-load">${escapeHtml(truck.load_type || '')}</div>
+                    <div class="tv-door-mid">
+                        <div class="tv-door-plate">${escapeHtml(truck.truck_number)}</div>
+                        <div class="tv-door-queue">${escapeHtml(truck.queue)} <span>· ${escapeHtml(truck.driver_name || '—')}</span></div>
+                    </div>
+                    <div class="tv-door-load">${escapeHtml(loadMeta)}</div>
                 </div>
             `;
         }
     }
 
     grid.innerHTML = html;
-    document.getElementById('dockSummary').textContent = `${occupiedCount} of 8 Doors Active`;
+    document.getElementById('dockSummary').innerHTML = `<b>${occupiedCount}</b> OF 8 DOORS ACTIVE`;
 }
 
 // Render Bottom Ticker (Continuous Smooth Loop for Truckers in Staging)
@@ -350,7 +349,7 @@ function renderTicker(trucks) {
     const waiting = trucks.filter(t => t.status === 'Waiting');
 
     if (waiting.length === 0) {
-        ticker.innerHTML = '<span style="color: #64748b; font-size: 14px; font-weight: 600;">No other waiting trucks in queue. Staging area clear.</span>';
+        ticker.innerHTML = '<span style="color: #64748b; font-size: 13px; font-weight: 600;">No waiting trucks in queue · Staging area clear</span>';
         ticker.style.animation = 'none';
         return;
     }
@@ -359,11 +358,10 @@ function renderTicker(trucks) {
         <div class="tv-ticker-item">
             <strong>${escapeHtml(t.queue)}</strong>
             <span class="tv-ticker-chip-plate">${escapeHtml(t.truck_number)}</span>
-            <span class="tv-ticker-chip-driver">(${escapeHtml(t.driver_name || 'Driver')})</span>
+            <span class="tv-ticker-chip-driver">${escapeHtml(t.driver_name || 'Driver')}</span>
         </div>
     `).join('');
 
-    // Duplicate list if 2 or more trucks to create infinite seamless marquee loop
     if (waiting.length >= 2) {
         ticker.innerHTML = itemsHtml + itemsHtml;
         const duration = Math.max(22, waiting.length * 6);

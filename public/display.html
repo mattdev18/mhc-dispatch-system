@@ -9,7 +9,7 @@
     <title>Live TV Queue Display - May Harvest Corporation</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/display.css">
     <script src="/socket.io/socket.io.js"></script>
@@ -25,25 +25,36 @@
             </div>
             <div class="tv-title">
                 <h1>MAY HARVEST CORPORATION</h1>
-                <h2>LIVE TRUCK DISPATCH &amp; QUEUE BOARD</h2>
+                <div class="tv-title-sub">
+                    <span class="tv-title-bar"></span>
+                    <h2>LIVE TRUCK DISPATCH &amp; QUEUE BOARD</h2>
+                </div>
             </div>
         </div>
         <div class="tv-header-right">
             <div class="tv-controls-group">
                 <button class="tv-ctrl-btn" id="soundBtn" onclick="toggleSound()" title="Enable Voice Announcement for Truckers">
-                    🔊 Audio: Off
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                    <span>AUDIO: OFF</span>
                 </button>
                 <select id="tvVoiceSelect" onchange="changeTvVoice(this.value)" class="tv-voice-select" style="display: none;">
                 </select>
                 <a href="/sap-tv" target="_blank" class="tv-ctrl-btn tv-btn-sap" title="Open Live SAP OTC Board">
-                    🗂️ SAP BOARD ↗
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+                    <span>SAP BOARD</span>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M7 7h10v10"/></svg>
                 </a>
                 <button class="tv-ctrl-btn tv-btn-fs" onclick="toggleTvFullscreen()" title="Toggle Fullscreen TV Mode">
-                    ⛶ FULLSCREEN
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                    <span>FULLSCREEN</span>
                 </button>
             </div>
+            <div class="tv-header-divider"></div>
             <div class="tv-clock-box">
-                <div class="tv-clock" id="tvClock">--:--:--</div>
+                <div class="tv-clock-row">
+                    <div class="tv-clock" id="tvClock">--:--:--</div>
+                    <span class="tv-tz-pill">PHT</span>
+                </div>
                 <div class="tv-date" id="tvDate">--------</div>
             </div>
         </div>
@@ -55,21 +66,41 @@
         <!-- Left: Now Serving Hero Box (Massive & High Contrast for 50ft Distance) -->
         <section class="tv-calling-panel" id="callingPanel">
             <div class="tv-calling-hdr-row">
-                <div class="tv-calling-badge" id="callingBadge">NOW CALLING</div>
-                <div id="callingCountBadge" style="display: none;" class="tv-call-counter-badge">📢 1st Call</div>
+                <div class="tv-calling-badge" id="callingBadge">
+                    <span class="tv-beacon"></span>
+                    <span id="callingBadgeText">NOW CALLING</span>
+                </div>
+                <div id="callingCountBadge" style="display: none;" class="tv-call-counter-badge">1ST CALL</div>
             </div>
-            <div class="tv-calling-queue" id="callingQueue">---</div>
-            <div class="tv-calling-truck" id="callingPlate">WAITING FOR CALL</div>
-            <div class="tv-calling-door" id="callingDoor">PROCEED TO: ---</div>
-            <div class="tv-calling-driver" id="callingDriver">Please wait for your queue number</div>
-            <div class="tv-calling-load" id="callingLoad">-</div>
+
+            <div class="tv-calling-center">
+                <div class="tv-calling-eyebrow" id="callingEyebrow">QUEUE NUMBER</div>
+                <div class="tv-calling-queue" id="callingQueue">---</div>
+                <div class="tv-calling-truck-wrap">
+                    <span class="tv-plate-rivet"></span>
+                    <div class="tv-calling-truck" id="callingPlate">WAITING FOR CALL</div>
+                    <span class="tv-plate-rivet"></span>
+                </div>
+                <div class="tv-calling-door" id="callingDoor">PROCEED TO: ---</div>
+            </div>
+
+            <div class="tv-calling-meta">
+                <div class="tv-meta-cell">
+                    <div class="tv-meta-k">ASSIGNED DRIVER</div>
+                    <div class="tv-calling-driver" id="callingDriver">Please wait for your queue number</div>
+                </div>
+                <div class="tv-meta-cell">
+                    <div class="tv-meta-k">CARGO &amp; DESTINATION</div>
+                    <div class="tv-calling-load" id="callingLoad">—</div>
+                </div>
+            </div>
         </section>
 
         <!-- Right: 8 Loading Bays Status Grid -->
         <section class="tv-docks-panel">
             <div class="tv-panel-title">
                 <div class="tv-panel-title-left">
-                    <span class="tv-dock-icon">🚛</span>
+                    <svg class="tv-dock-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="2.2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                     <span>LOADING BAY DOORS (1 TO 8)</span>
                 </div>
                 <span class="tv-dock-summary" id="dockSummary">8 Total Doors</span>
@@ -86,7 +117,7 @@
     <footer class="tv-ticker">
         <div class="tv-ticker-label">
             <span class="ticker-pulse-dot"></span>
-            NEXT IN LINE (QUEUE):
+            <span>NEXT IN LINE (QUEUE)</span>
         </div>
         <div class="tv-ticker-track" id="tvTickerTrack">
             <div class="tv-ticker-list" id="tvTickerList">

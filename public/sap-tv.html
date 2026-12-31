@@ -9,27 +9,38 @@
     <title>Live TV SAP Documentation &amp; OTC Board - May Harvest Corporation</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
     <script src="/socket.io/socket.io.js"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
         :root {
-            --bg: #070d14;
-            --card: #0c1420;
-            --card-hdr: #0a1018;
-            --lime: #84cc16;
-            --amber: #f59e0b;
-            --orange: #f97316;
-            --sky: #38bdf8;
-            --green: #22c55e;
-            --purple: #a855f7;
-            --blue: #3b82f6;
-            --red: #ef4444;
-            --white: #f8fafc;
-            --gray: #94a3b8;
-            --dim: #475569;
-            --border: #1a2838;
+            /* Unified Brand Architecture: Obsidian Carbon + MHC Corporate Emerald + Signal Gold */
+            --bg: #090C10;
+            --surface: #0F141B;
+            --card: #131921;
+            --card-hdr: #0C1118;
+            --inset: #0A0E14;
+            --border: #202A37;
+            --border-subtle: #1A222E;
+
+            --emerald-deep: #14532D;
+            --emerald: #15803D;
+            --emerald-bright: #16A34A;
+            --emerald-text: #4ADE80;
+            --emerald-soft: #DCFCE7;
+
+            --gold: #F59E0B;
+            --gold-bright: #FCD34D;
+
+            --white: #FFFFFF;
+            --silver: #CBD5E1;
+            --gray: #8A99AE;
+            --dim: #64748B;
+
+            --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            --font-din: 'Bahnschrift', 'Barlow Condensed', 'DIN Alternate', 'Arial Narrow', 'Segoe UI', sans-serif;
+            --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, SFMono-Regular, monospace;
             --ticker-h: 38px;
         }
 
@@ -45,52 +56,31 @@
             min-height: 100%;
             margin: 0;
             padding: 0;
-            padding-bottom: var(--ticker-h); /* Dedicated room for fixed bottom ticker */
-            background: var(--bg);
+            padding-bottom: var(--ticker-h);
+            background: radial-gradient(960px 420px at 12% 0%, rgba(21, 128, 61, 0.08), transparent 60%), var(--bg);
             color: var(--white);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--font-ui);
             display: flex;
             flex-direction: column;
             overflow: hidden;
             box-sizing: border-box;
             position: relative;
+            -webkit-font-smoothing: antialiased;
         }
 
-        /* Industrial Grid Background */
-        body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
-            background-image: linear-gradient(rgba(132,204,22,.03) 1px, transparent 1px),
-                              linear-gradient(90deg, rgba(132,204,22,.03) 1px, transparent 1px);
-            background-size: 36px 36px;
-            pointer-events: none;
-            z-index: 0;
-        }
-        body > * { position: relative; z-index: 1; }
-
-        /* CRT Scanline Effect */
-        body::after {
-            content: '';
-            position: fixed;
-            top: 0; left: 0; width: 100%; height: 4px;
-            background: linear-gradient(180deg, rgba(132,204,22,.07), transparent);
-            animation: scanDown 2.6s linear infinite;
-            pointer-events: none;
-            z-index: 999;
-        }
-        @keyframes scanDown {
-            0% { top: -4px; }
-            100% { top: 100vh; }
+        @keyframes cleanPulse {
+            0%, 100% { opacity: 1; }
+            50%      { opacity: 0.3; }
         }
 
         /* ── 1. TV Header ── */
         .hdr {
-            height: 50px;
-            min-height: 50px;
-            background: #090f18;
-            border-left: 5px solid var(--lime);
-            border-bottom: 2px solid rgba(132,204,22,.25);
+            height: 52px;
+            min-height: 52px;
+            background: linear-gradient(180deg, #131920 0%, #0E1319 100%);
+            border-left: 4px solid var(--emerald-bright);
+            border-bottom: 1px solid var(--border);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -105,13 +95,13 @@
         .hdr-logo {
             width: 34px;
             height: 34px;
-            background: #ffffff;
-            border-radius: 8px;
-            padding: 2px;
+            background: #FFFFFF;
+            border-radius: 7px;
+            padding: 3px;
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
             flex-shrink: 0;
         }
         .hdr-logo img {
@@ -120,173 +110,187 @@
             object-fit: contain;
         }
         .hdr-title h1 {
-            font-size: 15px;
-            font-weight: 900;
-            letter-spacing: 1.2px;
-            color: #fff;
+            font-family: var(--font-din);
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            color: var(--white);
             line-height: 1.1;
         }
         .hdr-live {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            gap: 6px;
-            background: rgba(132,204,22,.12);
-            padding: 3px 9px;
-            border-radius: 20px;
-            border: 1px solid rgba(132,204,22,.3);
-            margin-left: 6px;
+            gap: 7px;
+            background: rgba(21, 128, 61, 0.16);
+            padding: 4px 10px;
+            border-radius: 5px;
+            border: 1px solid rgba(34, 197, 94, 0.38);
+            margin-left: 4px;
             flex-shrink: 0;
         }
         .hdr-live .dot {
-            width: 7px;
-            height: 7px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
-            background: var(--lime);
-            animation: pulseDot 1s infinite;
-        }
-        @keyframes pulseDot {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: .3; transform: scale(1.2); }
+            background: var(--emerald-text);
+            animation: cleanPulse 1.6s ease-in-out infinite;
         }
         .hdr-live span {
             font-size: 10px;
-            font-weight: 900;
-            color: var(--lime);
-            letter-spacing: 1px;
+            font-weight: 800;
+            color: var(--emerald-text);
+            letter-spacing: 0.1em;
         }
-        .hdr-right { 
-            text-align: right; 
-            flex-shrink: 0; 
+        .hdr-live .ver-tag {
+            font-size: 9.5px;
+            color: var(--gray);
+            font-weight: 700;
+            border-left: 1px solid rgba(148, 163, 184, 0.28);
+            padding-left: 7px;
+            letter-spacing: 0.05em;
+        }
+        .hdr-right {
+            text-align: right;
+            flex-shrink: 0;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
         }
-        .hdr-clock-group { text-align: right; }
+        .hdr-clock-group {
+            text-align: right;
+            padding-left: 10px;
+            border-left: 1px solid #212B38;
+        }
         .board-nav-btn {
-            background: rgba(56, 189, 248, 0.12);
-            color: #38bdf8;
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            padding: 4px 10px;
-            border-radius: 6px;
+            background: #141A22;
+            color: var(--silver);
+            border: 1px solid #25303E;
+            padding: 5px 11px;
+            border-radius: 5px;
             font-size: 10.5px;
-            font-weight: 800;
+            font-weight: 700;
             text-decoration: none;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.07em;
+            text-transform: uppercase;
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            transition: all 0.2s ease;
+            gap: 6px;
+            cursor: pointer;
+            transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
             white-space: nowrap;
         }
         .board-nav-btn:hover {
-            background: rgba(56, 189, 248, 0.28);
-            border-color: #38bdf8;
-            color: #fff;
-            transform: translateY(-1px);
+            background: #1B232E;
+            border-color: var(--emerald-bright);
+            color: var(--white);
         }
         .hdr-right .time {
-            font-family: 'Courier Prime', monospace;
-            font-size: 22px;
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 21px;
             font-weight: 700;
-            color: var(--lime);
-            letter-spacing: 1.5px;
+            color: var(--white);
+            letter-spacing: 0.04em;
             line-height: 1;
         }
         .hdr-right .date {
-            font-size: 9px;
+            font-size: 9.5px;
+            font-weight: 600;
             color: var(--gray);
-            letter-spacing: .5px;
+            letter-spacing: 0.08em;
             margin-top: 2px;
         }
 
-        /* ── 2. Top KPI Metric Strip ── */
+        /* ── 2. Top KPI Metric Strip (Unified 2-Tone: Signal Gold Active / MHC Emerald Complete) ── */
         .kpi-strip {
-            height: 44px;
-            min-height: 44px;
+            height: 46px;
+            min-height: 46px;
             display: flex;
             gap: 8px;
-            padding: 4px 14px;
-            background: #050910;
-            border-bottom: 1.5px solid var(--border);
+            padding: 6px 14px;
+            background: #0C1016;
+            border-bottom: 1px solid var(--border-subtle);
             flex-shrink: 0;
         }
         .kpi-chip {
             flex: 1;
-            background: var(--card);
-            border-top: 3.5px solid var(--blue);
-            border-radius: 0 0 6px 6px;
+            background: linear-gradient(180deg, #141A22 0%, #10151C 100%);
+            border: 1px solid var(--border);
+            border-top: 2.5px solid #334155;
+            border-radius: 6px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 3px 12px;
+            padding: 4px 12px;
             min-width: 0;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
         }
-        .kpi-chip.k1 { border-color: var(--blue); box-shadow: inset 0 4px 12px rgba(59, 130, 246, 0.15); }
-        .kpi-chip.k2 { border-color: var(--amber); box-shadow: inset 0 4px 12px rgba(245, 158, 11, 0.15); }
-        .kpi-chip.k3 { border-color: var(--orange); box-shadow: inset 0 4px 12px rgba(249, 115, 22, 0.15); }
-        .kpi-chip.k4 { border-color: var(--green); box-shadow: inset 0 4px 12px rgba(34, 197, 94, 0.15); }
-        .kpi-chip.k5 { border-color: var(--purple); box-shadow: inset 0 4px 12px rgba(168, 85, 247, 0.15); }
-        .kpi-chip.k6 { border-color: var(--sky); box-shadow: inset 0 4px 12px rgba(56, 189, 248, 0.15); }
+        .kpi-chip.k1,
+        .kpi-chip.k2,
+        .kpi-chip.k3 { border-top-color: var(--gold); }
+        .kpi-chip.k4,
+        .kpi-chip.k5 { border-top-color: var(--emerald-bright); }
+        .kpi-chip.k6 { border-top-color: #334155; }
+
         .kpi-chip .lbl {
-            font-size: 9px;
-            font-weight: 800;
+            font-size: 9.5px;
+            font-weight: 700;
             color: var(--gray);
             text-transform: uppercase;
-            letter-spacing: .4px;
+            letter-spacing: 0.08em;
             white-space: nowrap;
         }
         .kpi-chip .val {
-            font-size: 20px;
-            font-weight: 900;
-            color: #fff;
+            font-family: var(--font-din);
+            font-variant-numeric: tabular-nums;
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--white);
             margin-left: 6px;
+            line-height: 1;
         }
+        .kpi-chip.k1 .val,
+        .kpi-chip.k2 .val,
+        .kpi-chip.k3 .val { color: var(--gold-bright); }
+        .kpi-chip.k4 .val,
+        .kpi-chip.k5 .val { color: var(--emerald-text); }
 
         /* ── 3. Three SAP Analyst Pods ── */
         .analyst-zone {
-            height: 42%;
+            height: 41%;
             min-height: 0;
             display: flex;
             gap: 10px;
-            padding: 6px 14px;
+            padding: 8px 14px 6px;
             flex-shrink: 0;
         }
         .pod-card {
             flex: 1;
             min-width: 0;
-            background: #0a1018;
-            border: 2px solid var(--border);
+            background: linear-gradient(180deg, #131921 0%, #0E1319 100%);
+            border: 1px solid var(--border);
             border-radius: 8px;
             display: flex;
             flex-direction: column;
             overflow: hidden;
             position: relative;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
         }
         .pod-card.active {
-            border-color: var(--orange);
-            box-shadow: inset 0 0 24px rgba(249,115,22,.06);
+            border-color: rgba(245, 158, 11, 0.44);
+            box-shadow: inset 3.5px 0 0 var(--gold), 0 8px 22px rgba(0, 0, 0, 0.35);
         }
-        .pod-card.active::before {
-            content: '';
-            position: absolute;
-            left: 0; top: 0; bottom: 0;
-            width: 4px;
-            background: var(--orange);
-            animation: podGlow 1.5s infinite;
-        }
-        @keyframes podGlow {
-            0%, 100% { opacity: .4; box-shadow: 0 0 4px var(--orange); }
-            50% { opacity: 1; box-shadow: 0 0 14px var(--orange); }
+        .pod-card.ready-brand {
+            border-color: rgba(22, 163, 74, 0.44);
+            box-shadow: inset 3.5px 0 0 var(--emerald-bright), 0 8px 22px rgba(0, 0, 0, 0.3);
         }
 
         .pod-hdr {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 6px 12px;
+            padding: 7px 12px;
             background: var(--card-hdr);
-            border-bottom: 1px solid var(--border);
+            border-bottom: 1px solid var(--border-subtle);
             flex-shrink: 0;
         }
         .pod-badge {
@@ -295,113 +299,143 @@
             gap: 8px;
         }
         .station-tag {
-            background: #111e2e;
-            color: var(--sky);
-            font-family: 'Courier Prime', monospace;
-            font-size: 11px;
-            font-weight: 900;
+            background: #161F2A;
+            color: var(--silver);
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            font-weight: 700;
             padding: 2px 7px;
             border-radius: 4px;
-            border: 1px solid rgba(56,189,248,.3);
+            border: 1px solid #293545;
+            letter-spacing: 0.05em;
         }
         .station-title {
-            font-size: 12.5px;
-            font-weight: 900;
-            color: #fff;
-            letter-spacing: .6px;
+            font-family: var(--font-din);
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--white);
+            letter-spacing: 0.06em;
         }
         .pod-status {
             font-size: 9px;
-            font-weight: 900;
-            padding: 2px 8px;
+            font-weight: 800;
+            padding: 3px 8px;
             border-radius: 4px;
-            letter-spacing: .4px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
             white-space: nowrap;
         }
         .pod-status.act {
-            background: rgba(249,115,22,.2);
-            color: #fdba74;
-            border: 1px solid var(--orange);
+            background: var(--gold);
+            color: #0F172A;
         }
         .pod-status.in-sap {
-            background: rgba(234,179,8,.2);
-            color: #fde047;
-            border: 1px solid var(--amber);
+            background: rgba(245, 158, 11, 0.14);
+            color: var(--gold-bright);
+            border: 1px solid rgba(245, 158, 11, 0.38);
         }
         .pod-status.ready {
-            background: rgba(168,85,247,.2);
-            color: #d8b4fe;
-            border: 1px solid var(--purple);
+            background: var(--emerald);
+            color: var(--white);
         }
         .pod-status.incoming {
-            background: rgba(56,189,248,.2);
-            color: #7dd3fc;
-            border: 1px solid var(--sky);
+            background: rgba(22, 163, 74, 0.14);
+            color: var(--emerald-text);
+            border: 1px solid rgba(34, 197, 94, 0.34);
         }
         .pod-status.idle {
-            background: #1e293b;
+            background: #141B24;
             color: var(--dim);
-            border: 1px solid #334155;
+            border: 1px solid #232E3D;
         }
 
         /* Active Truck Inside Pod */
         .pod-body {
             flex: 1;
-            padding: 6px 12px;
+            padding: 8px 12px;
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            gap: 6px;
             min-height: 0;
         }
         .active-pod-truck {
-            background: #060b12;
-            border: 1px solid var(--border);
+            background: var(--inset);
+            border: 1px solid var(--border-subtle);
             border-radius: 6px;
-            padding: 6px 10px;
+            padding: 8px 11px;
             flex: 1;
             display: flex;
             flex-direction: column;
-            gap: 2px;
+            gap: 3px;
             justify-content: center;
         }
         .active-pod-truck .tagline {
-            font-size: 8px;
-            font-weight: 800;
-            color: var(--lime);
-            letter-spacing: .8px;
+            font-size: 9px;
+            font-weight: 700;
+            color: var(--gold-bright);
+            letter-spacing: 0.1em;
             text-transform: uppercase;
         }
+        .pod-card.ready-brand .active-pod-truck .tagline {
+            color: var(--emerald-text);
+        }
+        .active-pod-truck .plate-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
         .active-pod-truck .big-plate {
-            font-family: 'Courier Prime', monospace;
-            font-size: 30px;
-            font-weight: 700;
-            color: var(--lime);
-            letter-spacing: 2.5px;
-            line-height: 1.1;
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 28px;
+            font-weight: 800;
+            color: var(--white);
+            letter-spacing: 0.08em;
+            line-height: 1.08;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            text-shadow: 0 0 16px rgba(132, 204, 22, 0.4);
         }
         .active-pod-truck .q-door {
-            font-size: 13px;
-            font-weight: 800;
-            color: var(--sky);
-            letter-spacing: 0.5px;
+            font-family: var(--font-din);
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--emerald-text);
+            letter-spacing: 0.05em;
+            white-space: nowrap;
         }
-        .active-pod-truck .meta-row {
-            display: flex;
-            justify-content: space-between;
+        .active-pod-truck .meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 3px;
+            padding-top: 5px;
+            border-top: 1px solid #18212D;
             font-size: 10.5px;
-            margin-top: 2px;
         }
-        .active-pod-truck .meta-row .k { color: var(--dim); }
-        .active-pod-truck .meta-row .v { font-weight: 700; color: #e2e8f0; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .active-pod-truck .meta-cell { min-width: 0; }
+        .active-pod-truck .meta-cell .k {
+            display: block;
+            color: var(--dim);
+            font-size: 8.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .active-pod-truck .meta-cell .v {
+            display: block;
+            font-weight: 700;
+            color: #E2E8F0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
 
         /* Standby State */
         .pod-standby {
-            background: #050910;
-            border: 1px dashed #1c2b3e;
+            background: var(--inset);
+            border: 1px dashed #212B39;
             border-radius: 6px;
             padding: 10px;
             flex: 1;
@@ -410,66 +444,82 @@
             align-items: center;
             justify-content: center;
             text-align: center;
-            gap: 4px;
+            gap: 6px;
+            color: var(--dim);
         }
-        .pod-standby .icon { font-size: 24px; opacity: 0.6; }
-        .pod-standby .title { font-size: 11.5px; font-weight: 900; color: #94a3b8; letter-spacing: 1px; }
-        .pod-standby .sub { font-size: 9.5px; color: #64748b; }
+        .pod-standby .title {
+            font-family: var(--font-din);
+            font-size: 12px;
+            font-weight: 800;
+            color: var(--gray);
+            letter-spacing: 0.12em;
+        }
+        .pod-standby .sub {
+            font-size: 10px;
+            color: var(--dim);
+        }
 
-        /* 5-Segment LED Bar */
+        /* 5-Segment Hardware Pipeline Bar with Stage Micro-Labels */
         .led-pipeline {
-            display: flex;
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
             gap: 4px;
-            margin-top: 6px;
+            margin-top: 5px;
+        }
+        .led-seg {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
         }
         .led-step {
-            flex: 1;
-            height: 8px;
-            border-radius: 4px;
-            background: #152232;
-            transition: all 0.3s ease;
+            height: 6px;
+            border-radius: 2px;
+            background: #1A2330;
+            transition: background 0.25s ease;
         }
-        .led-step.done { 
-            background: var(--green); 
-            box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); 
+        .led-step.done   { background: var(--emerald-bright); }
+        .led-step.active { background: var(--gold); animation: cleanPulse 1.4s ease-in-out infinite; }
+        .led-step.pending { background: #1A2330; }
+        .led-lbl {
+            font-size: 8px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-align: center;
+            color: #475569;
         }
-        .led-step.active { 
-            background: var(--orange); 
-            box-shadow: 0 0 12px rgba(249, 115, 22, 0.8); 
-            animation: pulseDot 1s infinite; 
-        }
-        .led-step.pending { background: #152232; }
+        .led-seg.done .led-lbl   { color: var(--emerald-text); }
+        .led-seg.active .led-lbl { color: var(--gold-bright); }
 
         /* Station's Queued Next */
         .pod-queue {
             margin-top: auto;
-            border-top: 1px solid var(--border);
-            padding-top: 3px;
+            border-top: 1px solid var(--border-subtle);
+            padding-top: 4px;
         }
         .pod-queue .q-hdr {
-            font-size: 8px;
-            font-weight: 800;
+            font-size: 8.5px;
+            font-weight: 700;
             color: var(--dim);
             text-transform: uppercase;
-            letter-spacing: .5px;
+            letter-spacing: 0.09em;
             margin-bottom: 2px;
         }
         .pod-q-item {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px;
             padding: 1.5px 0;
-            font-size: 9.5px;
+            font-size: 10px;
         }
-        .pod-q-item .qq { font-family: 'Courier Prime', monospace; font-weight: 700; color: var(--sky); min-width: 38px; }
-        .pod-q-item .qp { font-family: 'Courier Prime', monospace; font-weight: 600; color: #cbd5e1; }
-        .pod-q-item .qs { color: var(--dim); margin-left: auto; font-size: 8px; font-weight: 800; }
+        .pod-q-item .qq { font-family: var(--font-mono); font-weight: 700; color: var(--emerald-text); min-width: 38px; }
+        .pod-q-item .qp { font-family: var(--font-mono); font-weight: 600; color: #E2E8F0; }
+        .pod-q-item .qs { color: var(--gray); margin-left: auto; font-size: 8.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
 
-        /* ── 4. Master Queue Table (Ordered: Active -> Pending -> Completed by Queue Sequence) ── */
+        /* ── 4. Master Queue Table ── */
         .table-zone {
             flex: 1;
             min-height: 0;
-            padding: 2px 14px 4px;
+            padding: 2px 14px 6px;
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -478,20 +528,15 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 5px 12px;
-            background: var(--card-hdr);
-            border-radius: 6px 6px 0 0;
+            padding: 6px 12px;
+            background: #10161E;
+            border-radius: 7px 7px 0 0;
             border: 1px solid var(--border);
             border-bottom: none;
             flex-shrink: 0;
             gap: 8px;
         }
-        .th-bar-left {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
+        .th-bar-left,
         .th-bar-right {
             display: flex;
             align-items: center;
@@ -500,54 +545,63 @@
         }
         .th-bar h3 {
             font-size: 10.5px;
-            font-weight: 900;
-            color: var(--lime);
-            letter-spacing: .6px;
+            font-weight: 800;
+            color: #E2E8F0;
+            letter-spacing: 0.1em;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px;
+        }
+        .th-bar h3 .bar-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background: var(--emerald-bright);
+            display: inline-block;
         }
         .th-bar .cnt {
-            font-size: 9px;
+            font-size: 10px;
             color: var(--dim);
+            font-weight: 600;
         }
         .swipe-indicator-pill {
             display: none;
             align-items: center;
             gap: 4px;
             font-size: 8.5px;
-            font-weight: 800;
-            color: #38bdf8;
-            background: rgba(56, 189, 248, 0.12);
-            border: 1px solid rgba(56, 189, 248, 0.35);
+            font-weight: 700;
+            color: var(--emerald-text);
+            background: rgba(22, 163, 74, 0.14);
+            border: 1px solid rgba(34, 197, 94, 0.35);
             padding: 2px 7px;
-            border-radius: 9999px;
-            letter-spacing: 0.3px;
+            border-radius: 4px;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
         }
         .view-switch-grp {
             display: inline-flex;
-            background: #091018;
+            background: var(--bg);
             border: 1px solid var(--border);
-            border-radius: 6px;
+            border-radius: 5px;
             padding: 2px;
             gap: 2px;
         }
         .v-switch-btn {
             background: transparent;
             border: none;
-            color: #94a3b8;
+            color: var(--gray);
             font-size: 9.5px;
             font-weight: 700;
-            padding: 3px 8px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            padding: 3px 9px;
             border-radius: 4px;
             cursor: pointer;
             transition: all 0.15s ease;
         }
         .v-switch-btn.active {
-            background: #1e3a5f;
-            color: #38bdf8;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+            background: var(--emerald);
+            color: var(--white);
         }
 
         .cards-wrap {
@@ -555,48 +609,45 @@
             flex-direction: column;
             gap: 8px;
             overflow-y: auto;
-            background: #060a10;
+            background: #0B0F15;
             border: 1px solid var(--border);
-            border-radius: 0 0 6px 6px;
+            border-radius: 0 0 7px 7px;
             padding: 8px;
             flex: 1;
             min-height: 0;
         }
         .cards-wrap::-webkit-scrollbar { width: 5px; }
-        .cards-wrap::-webkit-scrollbar-thumb { background: #1a2e48; border-radius: 3px; }
+        .cards-wrap::-webkit-scrollbar-thumb { background: #263242; border-radius: 3px; }
 
         .card-sec-divider {
-            background: #0b1522;
-            color: #94a3b8;
+            background: #10161F;
+            color: var(--gray);
             font-size: 9.5px;
-            font-weight: 900;
-            letter-spacing: .8px;
+            font-weight: 800;
+            letter-spacing: 0.09em;
             text-transform: uppercase;
             padding: 6px 10px;
             border-radius: 4px;
-            border: 1px solid #1a2e48;
+            border: 1px solid var(--border);
             margin-top: 4px;
             margin-bottom: 2px;
         }
         .card-sec-divider.active-sec {
-            color: var(--orange);
-            border-left: 3px solid var(--orange);
-            background: rgba(249,115,22,0.08);
+            color: var(--gold-bright);
+            border-left: 3px solid var(--gold);
         }
         .card-sec-divider.pending-sec {
-            color: var(--amber);
-            border-left: 3px solid var(--amber);
-            background: rgba(245,158,11,0.08);
+            color: var(--silver);
+            border-left: 3px solid #475569;
         }
         .card-sec-divider.done-sec {
-            color: var(--green);
-            border-left: 3px solid var(--green);
-            background: rgba(34,197,94,0.08);
+            color: var(--emerald-text);
+            border-left: 3px solid var(--emerald-bright);
         }
 
         .sap-m-card {
-            background: #0c1420;
-            border: 1px solid #1a2838;
+            background: var(--card);
+            border: 1px solid var(--border);
             border-radius: 6px;
             padding: 10px;
             display: flex;
@@ -604,12 +655,12 @@
             gap: 8px;
         }
         .sap-m-card.active-row {
-            border-color: rgba(249,115,22,0.45);
-            background: linear-gradient(180deg, rgba(249,115,22,0.06), #0c1420);
+            border-color: rgba(245, 158, 11, 0.42);
+            border-left: 3px solid var(--gold);
         }
         .sap-m-card.loading-row {
-            border-color: rgba(56,189,248,0.45);
-            background: linear-gradient(180deg, rgba(56,189,248,0.06), #0c1420);
+            border-color: rgba(22, 163, 74, 0.4);
+            border-left: 3px solid var(--emerald-bright);
         }
         .smc-header {
             display: flex;
@@ -624,30 +675,31 @@
             flex-wrap: wrap;
         }
         .smc-q {
-            font-size: 13px;
-            font-weight: 900;
-            color: var(--sky);
-            background: rgba(56,189,248,0.12);
-            border: 1px solid rgba(56,189,248,0.3);
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 800;
+            color: var(--emerald-text);
+            background: rgba(22, 163, 74, 0.14);
+            border: 1px solid rgba(34, 197, 94, 0.34);
             padding: 2px 6px;
             border-radius: 4px;
         }
         .smc-plate {
-            font-family: 'Courier Prime', monospace;
+            font-family: var(--font-mono);
             font-weight: 700;
             font-size: 13px;
-            color: #f8fafc;
-            letter-spacing: 0.5px;
+            color: var(--white);
+            letter-spacing: 0.05em;
         }
         .smc-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 4px 8px;
             font-size: 11px;
-            background: rgba(10,16,24,0.6);
+            background: var(--inset);
             padding: 6px 8px;
             border-radius: 4px;
-            border: 1px solid rgba(255,255,255,0.04);
+            border: 1px solid var(--border-subtle);
         }
         .smc-col {
             display: flex;
@@ -657,42 +709,35 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-        .smc-lbl {
-            color: #64748b;
-            font-size: 10px;
-            font-weight: 600;
-        }
-        .smc-val {
-            color: #e2e8f0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
+        .smc-lbl { color: var(--dim); font-size: 10px; font-weight: 600; }
+        .smc-val { color: #E2E8F0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .smc-footer {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-            border-top: 1px solid rgba(255,255,255,0.06);
+            border-top: 1px solid var(--border-subtle);
             padding-top: 6px;
         }
         .smc-pipe-title {
             font-size: 9.5px;
             font-weight: 700;
-            color: #94a3b8;
+            color: var(--gray);
             text-transform: uppercase;
+            letter-spacing: 0.06em;
         }
+
         .tw {
             flex: 1;
             min-height: 0;
             overflow-y: auto;
             overflow-x: hidden;
-            background: #060a10;
+            background: #0B0F15;
             border: 1px solid var(--border);
-            border-radius: 0 0 6px 6px;
+            border-radius: 0 0 7px 7px;
         }
         .tw::-webkit-scrollbar { width: 5px; }
-        .tw::-webkit-scrollbar-thumb { background: #1a2e48; border-radius: 3px; }
+        .tw::-webkit-scrollbar-thumb { background: #263242; border-radius: 3px; }
 
         table.qtab {
             width: 100%;
@@ -701,99 +746,102 @@
             font-size: 11px;
         }
         table.qtab th {
-            background: #05080e;
+            background: #0E131B;
             color: var(--gray);
-            padding: 5px 6px;
-            font-size: 8.5px;
-            font-weight: 900;
+            padding: 6px 8px;
+            font-size: 9px;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: .5px;
-            border-bottom: 1px solid var(--border);
+            letter-spacing: 0.08em;
+            border-bottom: 1px solid #1D2734;
             text-align: left;
             position: sticky;
             top: 0;
             z-index: 5;
         }
         table.qtab td {
-            padding: 4.5px 6px;
-            border-bottom: 1px solid #0d1622;
-            color: #e2e8f0;
+            padding: 5.5px 8px;
+            border-bottom: 1px solid #141B25;
+            color: #E2E8F0;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        table.qtab tr:nth-child(even) { background: rgba(132,204,22,.015); }
-        table.qtab tr.active-row { background: rgba(249,115,22,.09); }
-        table.qtab tr.loading-row { background: rgba(56,189,248,.07); }
+        table.qtab tr:nth-child(even) { background: rgba(255, 255, 255, 0.012); }
+        table.qtab tr.active-row      { background: rgba(245, 158, 11, 0.06); }
+        table.qtab tr.loading-row     { background: rgba(22, 163, 74, 0.05); }
 
         /* Section divider row inside table */
         tr.table-sec-divider td {
-            background: #0b1522 !important;
-            color: #94a3b8 !important;
+            background: #10161F !important;
+            color: var(--gray) !important;
             font-size: 9px !important;
-            font-weight: 900 !important;
-            letter-spacing: .8px !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.1em !important;
             text-transform: uppercase !important;
-            padding: 4px 10px !important;
-            border-top: 1px solid #1a2e48 !important;
-            border-bottom: 1px solid #1a2e48 !important;
+            padding: 4.5px 10px !important;
+            border-top: 1px solid #1D2734 !important;
+            border-bottom: 1px solid #1D2734 !important;
         }
         tr.table-sec-divider.active-sec td {
-            background: linear-gradient(90deg, #1c1508 0%, #0c1828 100%) !important;
-            color: #fbbf24 !important;
-            border-left: 3px solid var(--orange) !important;
+            color: var(--gold-bright) !important;
+            border-left: 3px solid var(--gold) !important;
         }
         tr.table-sec-divider.pending-sec td {
-            background: linear-gradient(90deg, #0d1828 0%, #070e18 100%) !important;
-            color: #60a5fa !important;
-            border-left: 3px solid var(--blue) !important;
+            color: var(--silver) !important;
+            border-left: 3px solid #475569 !important;
         }
         tr.table-sec-divider.done-sec td {
-            background: linear-gradient(90deg, #071510 0%, #050a10 100%) !important;
-            color: #86efac !important;
-            border-left: 3px solid var(--green) !important;
+            color: var(--emerald-text) !important;
+            border-left: 3px solid var(--emerald-bright) !important;
         }
 
+        /* 5-Stage Precision Pips */
         .mini-pipe {
-            display: flex;
+            display: inline-flex;
             gap: 3px;
             align-items: center;
         }
         .mp-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            display: flex;
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 6.5px;
-            font-weight: 900;
+            font-size: 8.5px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
         }
-        .mp-done { background: var(--green); color: #fff; }
-        .mp-act  { background: var(--orange); color: #fff; animation: pulseDot 1s infinite; }
-        .mp-pend { background: #152232; border: 1px solid #23364d; }
-        .mp-arr  { color: #23364d; font-size: 7.5px; }
+        .mp-done { background: var(--emerald); color: var(--white); }
+        .mp-act  { background: var(--gold); color: #0F172A; animation: cleanPulse 1.4s ease-in-out infinite; }
+        .mp-pend { background: #141C26; border: 1px solid #253141; color: #475569; }
+        .mp-line { width: 7px; height: 1.5px; background: #253141; display: inline-block; }
+        .mp-line.done { background: var(--emerald); }
 
+        /* Unified 3-Tone Status Badges (Signal Gold / MHC Emerald / Calm Graphite) */
         .stb {
             display: inline-block;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-size: 8px;
-            font-weight: 900;
+            padding: 2.5px 7px;
+            border-radius: 4px;
+            font-size: 8.5px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
             white-space: nowrap;
         }
-        .stb-a    { background: #1e3a5f; color: #93c5fd; }
-        .stb-t    { background: #422006; color: #fde047; }
-        .stb-rec  { background: #3b2806; color: #fed7aa; }
-        .stb-p    { background: #431407; color: #fdba74; }
-        .stb-d    { background: #052e16; color: #86efac; }
-        .stb-r    { background: #2e1065; color: #d8b4fe; }
-        .stb-load { background: #0c2e4e; color: #38bdf8; border: 1px solid rgba(56,189,248,.3); }
-        .stb-call { background: #31134a; color: #f472b6; border: 1px solid rgba(244,114,182,.3); }
-        .stb-wait { background: #182230; color: #cbd5e1; }
-        .stb-dep  { background: #0f172a; color: #64748b; }
+        .stb-p    { background: var(--gold); color: #0F172A; }
+        .stb-t,
+        .stb-rec,
+        .stb-call { background: rgba(245, 158, 11, 0.15); color: var(--gold-bright); border: 1px solid rgba(245, 158, 11, 0.38); }
+        .stb-r    { background: var(--emerald); color: var(--white); }
+        .stb-d,
+        .stb-load { background: rgba(22, 163, 74, 0.15); color: var(--emerald-text); border: 1px solid rgba(34, 197, 94, 0.38); }
+        .stb-a    { background: #1A2330; color: #E2E8F0; border: 1px solid #2E3C4F; }
+        .stb-wait { background: #141B24; color: var(--gray); border: 1px solid #232E3D; }
+        .stb-dep  { background: #0E131A; color: var(--dim); border: 1px solid #1C2532; }
 
-        /* ── 5. Fixed Seamless Bottom Ticker (GLUED TO EXACT SCREEN BOTTOM — ZERO GAP GUARANTEE) ── */
+        /* ── 5. Fixed Seamless Bottom Ticker ── */
         .tv-ticker {
             position: fixed;
             bottom: 0;
@@ -802,40 +850,39 @@
             width: 100%;
             height: var(--ticker-h);
             min-height: var(--ticker-h);
-            background: #04070c;
-            border-top: 2px solid rgba(132,204,22,.4);
+            background: #06090D;
+            border-top: 1px solid #1E2836;
             display: flex;
             align-items: center;
             padding: 0;
             overflow: hidden;
             box-sizing: border-box;
             z-index: 9999;
-            box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.85);
         }
         .ticker-badge {
             position: relative;
             z-index: 20;
             font-size: 10.5px;
-            font-weight: 900;
-            color: var(--lime);
-            background: #09120a;
-            border-right: 2px solid rgba(132,204,22,.35);
-            padding: 0 14px;
+            font-weight: 800;
+            color: var(--emerald-soft);
+            background: var(--emerald-deep);
+            border-right: 2px solid var(--emerald-bright);
+            padding: 0 15px;
             height: 100%;
             white-space: nowrap;
-            letter-spacing: .8px;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
             flex-shrink: 0;
             display: flex;
             align-items: center;
-            gap: 7px;
-            box-shadow: 8px 0 16px rgba(4,7,12,0.95);
+            gap: 8px;
         }
         .ticker-badge .p-dot {
             width: 7px;
             height: 7px;
             border-radius: 50%;
-            background: var(--lime);
-            animation: pulseDot 1s infinite;
+            background: var(--emerald-text);
+            animation: cleanPulse 1.6s ease-in-out infinite;
         }
         .ticker-badge .badge-short { display: none; }
         .ticker-track {
@@ -851,7 +898,7 @@
         }
         .ticker-content {
             display: flex;
-            gap: 36px;
+            gap: 32px;
             white-space: nowrap;
             animation: tickerScroll 90s linear infinite;
             will-change: transform;
@@ -860,53 +907,46 @@
             animation-play-state: paused;
         }
         @keyframes tickerScroll {
-            0% { transform: translateX(0%); }
+            0%   { transform: translateX(0%); }
             100% { transform: translateX(-50%); }
         }
         .ticker-item {
             font-size: 11.5px;
-            color: #e2e8f0;
+            color: var(--silver);
             display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 7px;
         }
         .ticker-item strong {
-            color: #fff;
-            font-family: 'Courier Prime', monospace;
+            color: var(--white);
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
         }
         .ticker-item .action-tag {
             font-weight: 800;
-            padding: 1px 6px;
+            padding: 2px 7px;
             border-radius: 3px;
-            font-size: 10px;
+            font-size: 9.5px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
         }
-        .tag-urgent { background: rgba(239,68,68,.25); color: #fca5a5; border: 1px solid var(--red); }
-        .tag-ready  { background: rgba(168,85,247,.25); color: #d8b4fe; border: 1px solid var(--purple); }
-        .tag-wait   { background: rgba(234,179,8,.25); color: #fde047; border: 1px solid var(--amber); }
-        .tag-load   { background: rgba(56,189,248,.2); color: #7dd3fc; border: 1px solid var(--sky); }
+        .tag-urgent,
+        .tag-wait { background: rgba(245, 158, 11, 0.16); color: var(--gold-bright); border: 1px solid rgba(245, 158, 11, 0.38); }
+        .tag-ready,
+        .tag-load { background: rgba(22, 163, 74, 0.16); color: var(--emerald-text); border: 1px solid rgba(34, 197, 94, 0.38); }
 
         /* ── RESPONSIVE RULES FOR TABLETS & LAPTOPS (768px - 1023px) ── */
         @media (max-width: 1023px) {
-            .hdr {
-                height: 46px;
-                min-height: 46px;
-                padding: 0 12px;
-            }
-            .hdr-title h1 { font-size: 13px; }
+            .hdr { height: 46px; min-height: 46px; padding: 0 12px; }
+            .hdr-title h1 { font-size: 13.5px; }
             .hdr-live span { display: none; }
             .hdr-right .time { font-size: 18px; }
             .hdr-right .date { font-size: 8px; }
 
-            .kpi-strip {
-                height: 38px;
-                min-height: 38px;
-                padding: 2px 8px;
-                gap: 4px;
-                overflow-x: auto;
-            }
-            .kpi-chip { min-width: 85px; padding: 2px 6px; }
-            .kpi-chip .lbl { font-size: 7.5px; }
-            .kpi-chip .val { font-size: 15px; }
+            .kpi-strip { height: 40px; min-height: 40px; padding: 4px 8px; gap: 5px; overflow-x: auto; }
+            .kpi-chip { min-width: 90px; padding: 3px 8px; }
+            .kpi-chip .lbl { font-size: 8px; }
+            .kpi-chip .val { font-size: 16px; }
 
             .analyst-zone {
                 height: auto;
@@ -917,46 +957,27 @@
                 flex-wrap: nowrap;
                 -webkit-overflow-scrolling: touch;
             }
-            .pod-card {
-                min-width: 260px;
-                max-width: 310px;
-                flex-shrink: 0;
-            }
+            .pod-card { min-width: 260px; max-width: 310px; flex-shrink: 0; }
 
-            .table-zone {
-                padding: 2px 10px 4px;
-            }
-            .tw {
-                overflow-x: auto !important;
-                overflow-y: auto !important;
-            }
-            table.qtab {
-                min-width: 650px;
-            }
+            .table-zone { padding: 2px 10px 4px; }
+            .tw { overflow-x: auto !important; overflow-y: auto !important; }
+            table.qtab { min-width: 660px; }
 
-            .ticker-badge {
-                padding: 0 10px;
-                font-size: 9.5px;
-            }
+            .ticker-badge { padding: 0 10px; font-size: 9.5px; }
             .ticker-badge .badge-full { display: none; }
             .ticker-badge .badge-short { display: inline; }
         }
 
         /* ── RESPONSIVE RULES FOR MOBILE PHONES (< 768px) ── */
         @media (max-width: 767px) {
-            body {
-                overflow-y: auto !important; /* Allow natural mobile scrolling if needed */
-            }
+            body { overflow-y: auto !important; }
 
-            .hdr {
-                height: 44px;
-                min-height: 44px;
-                padding: 0 8px;
-            }
+            .hdr { height: 44px; min-height: 44px; padding: 0 8px; }
             .hdr-logo { width: 28px; height: 28px; }
-            .hdr-title h1 { font-size: 11.5px; letter-spacing: 0.5px; }
+            .hdr-title h1 { font-size: 12px; letter-spacing: 0.05em; }
             .hdr-right { gap: 6px; }
-            .board-nav-btn { padding: 3px 6px; font-size: 8px; }
+            .hdr-clock-group { padding-left: 6px; }
+            .board-nav-btn { padding: 3px 7px; font-size: 8.5px; }
             .hdr-right .time { font-size: 14px; }
             .hdr-right .date { display: none; }
 
@@ -964,27 +985,22 @@
             .kpi-strip {
                 height: auto;
                 min-height: auto;
-                padding: 4px 8px;
+                padding: 5px 8px;
                 display: grid;
                 grid-template-columns: repeat(3, 1fr);
-                gap: 4px;
+                gap: 5px;
             }
             .kpi-chip {
-                border-radius: 4px;
-                border-top: none;
-                border-left: 3px solid var(--blue);
-                padding: 3px 6px;
+                border-radius: 5px;
+                border-top: 1px solid var(--border);
+                border-left: 3px solid var(--gold);
+                padding: 4px 7px;
             }
-            .kpi-chip.k1 { border-left-color: var(--blue); }
-            .kpi-chip.k2 { border-left-color: var(--amber); }
-            .kpi-chip.k3 { border-left-color: var(--orange); }
-            .kpi-chip.k4 { border-left-color: var(--green); }
-            .kpi-chip.k5 { border-left-color: var(--purple); }
-            .kpi-chip.k6 { border-left-color: var(--sky); }
-            .kpi-chip .lbl { font-size: 7px; }
-            .kpi-chip .val { font-size: 14px; }
+            .kpi-chip.k4, .kpi-chip.k5 { border-left-color: var(--emerald-bright); }
+            .kpi-chip.k6 { border-left-color: #334155; }
+            .kpi-chip .lbl { font-size: 7.5px; }
+            .kpi-chip .val { font-size: 15px; }
 
-            /* NO Horizontal Scroll on Mobile — Stacked Vertically 100% Full Width */
             .analyst-zone {
                 display: flex !important;
                 flex-direction: column !important;
@@ -995,7 +1011,6 @@
                 padding: 6px 8px !important;
                 overflow-x: hidden !important;
                 overflow-y: visible !important;
-                scroll-snap-type: none !important;
                 gap: 8px !important;
                 box-sizing: border-box !important;
             }
@@ -1004,17 +1019,15 @@
                 min-width: 0 !important;
                 max-width: 100% !important;
                 flex: none !important;
-                scroll-snap-align: none !important;
                 box-sizing: border-box !important;
             }
             .active-pod-truck .big-plate { font-size: 22px; }
 
-            /* Compact Standby Cards on Mobile so they don't take up excessive vertical space */
-            .pod-card:not(.active) .pod-body {
+            .pod-card:not(.active):not(.ready-brand) .pod-body {
                 padding: 6px 10px !important;
                 min-height: auto !important;
             }
-            .pod-card:not(.active) .pod-standby {
+            .pod-card:not(.active):not(.ready-brand) .pod-standby {
                 padding: 8px 12px !important;
                 min-height: 44px !important;
                 flex-direction: row !important;
@@ -1022,16 +1035,8 @@
                 justify-content: flex-start !important;
                 text-align: left !important;
             }
-            .pod-card:not(.active) .pod-standby .icon {
-                font-size: 16px !important;
-            }
-            .pod-card:not(.active) .pod-standby .title {
-                font-size: 10.5px !important;
-                letter-spacing: 0.5px !important;
-            }
-            .pod-card:not(.active) .pod-standby .sub {
-                font-size: 8.5px !important;
-            }
+            .pod-card:not(.active):not(.ready-brand) .pod-standby .title { font-size: 11px !important; }
+            .pod-card:not(.active):not(.ready-brand) .pod-standby .sub { font-size: 9px !important; }
 
             .table-zone {
                 padding: 2px 6px 10px;
@@ -1039,36 +1044,22 @@
                 height: auto !important;
                 overflow: visible !important;
             }
-            /* Table header bar — wrap title, count, and view toggles on mobile */
-            .th-bar {
-                flex-wrap: wrap;
-                padding: 6px 8px;
-                gap: 6px;
-            }
-            .th-bar h3 { font-size: 10px; letter-spacing: 0.3px; }
+            .th-bar { flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
+            .th-bar h3 { font-size: 10px; letter-spacing: 0.05em; }
             .th-bar .cnt { font-size: 8.5px; }
             .swipe-indicator-pill { display: inline-flex !important; }
 
-            /* Smooth horizontal touch scroll with full vertical list visibility on mobile */
             .tw {
                 overflow-x: auto !important;
                 overflow-y: visible !important;
                 -webkit-overflow-scrolling: touch !important;
                 touch-action: pan-x pan-y !important;
-                border-radius: 0 0 6px 6px;
+                border-radius: 0 0 7px 7px;
                 max-height: none !important;
             }
-            .tw::-webkit-scrollbar {
-                height: 6px !important;
-                width: 5px !important;
-            }
-            .tw::-webkit-scrollbar-thumb {
-                background: #0284c7 !important;
-                border-radius: 3px !important;
-            }
-            .tw::-webkit-scrollbar-track {
-                background: #07101b !important;
-            }
+            .tw::-webkit-scrollbar { height: 6px !important; width: 5px !important; }
+            .tw::-webkit-scrollbar-thumb { background: var(--emerald) !important; border-radius: 3px !important; }
+            .tw::-webkit-scrollbar-track { background: #0A0E14 !important; }
 
             table.qtab {
                 min-width: 720px !important;
@@ -1079,44 +1070,26 @@
             table.qtab th, table.qtab td { padding: 5px 6px; }
             table.qtab th { font-size: 8px; white-space: nowrap; }
 
-            /* Frozen Sticky Queue column on mobile — stays pinned when swiping horizontally */
             table.qtab th:first-child,
             table.qtab tr:not(.table-sec-divider) td:first-child {
                 position: sticky !important;
                 left: 0 !important;
                 z-index: 6 !important;
-                background: #07111c !important;
-                border-right: 2px solid #1e3a5f !important;
-                box-shadow: 3px 0 8px rgba(0,0,0,0.5) !important;
+                background: #0C1118 !important;
+                border-right: 2px solid #202A37 !important;
+                box-shadow: 3px 0 8px rgba(0, 0, 0, 0.5) !important;
             }
-            table.qtab th:first-child {
-                z-index: 10 !important;
-                background: #050a12 !important;
-            }
+            table.qtab th:first-child { z-index: 10 !important; background: #0E131B !important; }
+            table.qtab tr.table-sec-divider td { position: sticky !important; left: 0 !important; z-index: 5 !important; }
 
-            /* Section divider pinned header across full horizontal swipe */
-            table.qtab tr.table-sec-divider td {
-                position: sticky !important;
-                left: 0 !important;
-                z-index: 5 !important;
-            }
-
-            /* Compact progress dots on mobile */
             .mini-pipe { gap: 2px !important; }
-            .mp-dot { width: 11px !important; height: 11px !important; font-size: 7.5px !important; }
-            .mp-arr { font-size: 7px !important; }
-
-            /* Compact status badges on mobile */
+            .mp-dot { width: 12px !important; height: 12px !important; font-size: 7.5px !important; }
+            .mp-line { width: 5px !important; }
             .stb { font-size: 8px !important; padding: 2px 5px !important; }
 
-            .cards-wrap {
-                max-height: 480px;
-            }
+            .cards-wrap { max-height: none !important; overflow-y: visible !important; }
 
-            .tv-ticker {
-                height: 34px;
-                min-height: 34px;
-            }
+            .tv-ticker { height: 34px; min-height: 34px; }
             :root { --ticker-h: 34px; }
             .ticker-badge { padding: 0 8px; font-size: 9px; }
             .ticker-item { font-size: 10px; }
@@ -1124,26 +1097,26 @@
 
         /* ── LARGE OUTDOOR TV DISPLAY (> 1800px / 4K / Commercial Screens) ── */
         @media (min-width: 1800px) {
-            .hdr { height: 60px; min-height: 60px; padding: 0 24px; }
+            .hdr { height: 62px; min-height: 62px; padding: 0 26px; }
             .hdr-logo { width: 44px; height: 44px; }
-            .hdr-title h1 { font-size: 19px; }
+            .hdr-title h1 { font-size: 21px; }
             .hdr-live span { font-size: 11px; }
             .hdr-right .time { font-size: 28px; }
             .hdr-right .date { font-size: 11px; }
             .board-nav-btn { font-size: 12px; padding: 6px 14px; }
 
-            .kpi-strip { height: 52px; min-height: 52px; padding: 6px 18px; gap: 10px; }
-            .kpi-chip { padding: 4px 16px; border-top-width: 4px; }
+            .kpi-strip { height: 54px; min-height: 54px; padding: 7px 18px; gap: 10px; }
+            .kpi-chip { padding: 5px 16px; border-top-width: 3px; }
             .kpi-chip .lbl { font-size: 10.5px; }
-            .kpi-chip .val { font-size: 25px; }
+            .kpi-chip .val { font-size: 27px; }
 
-            .station-title { font-size: 15px; }
-            .station-tag { font-size: 12.5px; padding: 3px 10px; }
-            .pod-status { font-size: 11px; padding: 3px 10px; }
-            .active-pod-truck .big-plate { font-size: 38px; letter-spacing: 3px; }
+            .station-title { font-size: 15.5px; }
+            .station-tag { font-size: 12px; padding: 3px 10px; }
+            .pod-status { font-size: 10.5px; padding: 3px 10px; }
+            .active-pod-truck .big-plate { font-size: 36px; letter-spacing: 0.1em; }
             .active-pod-truck .q-door { font-size: 16px; }
-            .active-pod-truck .meta-row { font-size: 12.5px; }
-            .led-step { height: 11px; }
+            .active-pod-truck .meta-grid { font-size: 12.5px; }
+            .led-step { height: 8px; }
             .pod-q-item { font-size: 12px; }
 
             .th-bar { padding: 8px 16px; }
@@ -1152,11 +1125,11 @@
             table.qtab { font-size: 13.5px; }
             table.qtab th { font-size: 11px; padding: 8px 10px; }
             table.qtab td { padding: 7px 10px; }
-            .stb { font-size: 10.5px; padding: 3px 8px; }
+            .stb { font-size: 10px; padding: 3px 8px; }
 
             :root { --ticker-h: 46px; }
             .tv-ticker { height: 46px; min-height: 46px; }
-            .ticker-badge { font-size: 12px; padding: 0 16px; }
+            .ticker-badge { font-size: 12px; padding: 0 18px; }
             .ticker-item { font-size: 13.5px; }
         }
     </style>
@@ -1175,12 +1148,19 @@
             <div class="hdr-live">
                 <span class="dot"></span>
                 <span>LIVE SAP OTC BOARD</span>
-                <span style="font-size: 8px; color: #a3e635; opacity: 0.75; font-weight: 800; margin-left: 3px; letter-spacing: 0.5px;">v2.5</span>
+                <span class="ver-tag">v2.5</span>
             </div>
         </div>
         <div class="hdr-right">
-            <a href="/display" class="board-nav-btn" title="Switch to Live Truck Dispatch Queue Board">📺 TRUCK QUEUE ↗</a>
-            <button class="board-nav-btn tv-btn-fs" onclick="toggleSapTvFullscreen()" title="Toggle Fullscreen TV Mode" type="button">⛶ FULLSCREEN</button>
+            <a href="/display" class="board-nav-btn" title="Switch to Live Truck Dispatch Queue Board">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+                <span>TRUCK QUEUE</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M7 7h10v10"/></svg>
+            </a>
+            <button class="board-nav-btn tv-btn-fs" onclick="toggleSapTvFullscreen()" title="Toggle Fullscreen TV Mode" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                <span>FULLSCREEN</span>
+            </button>
             <div class="hdr-clock-group">
                 <div class="time" id="tvClock">--:--:--</div>
                 <div class="date" id="tvDate">--------</div>
@@ -1225,14 +1205,14 @@
     <section class="table-zone">
         <div class="th-bar">
             <div class="th-bar-left">
-                <h3><span>●</span> ALL SAP OTC DOCUMENT RECORDS</h3>
-                <span class="swipe-indicator-pill" id="swipeHint">⟷ Swipe table</span>
+                <h3><span class="bar-dot"></span> ALL SAP OTC DOCUMENT RECORDS</h3>
+                <span class="swipe-indicator-pill" id="swipeHint">SWIPE TABLE</span>
             </div>
             <div class="th-bar-right">
                 <span class="cnt" id="recordCountTag">Auto-synced via Live Socket</span>
                 <div class="view-switch-grp">
-                    <button class="v-switch-btn active" id="btnViewTable" onclick="switchMasterView('table')" type="button">☰ Table</button>
-                    <button class="v-switch-btn" id="btnViewCards" onclick="switchMasterView('cards')" type="button">📱 Cards</button>
+                    <button class="v-switch-btn active" id="btnViewTable" onclick="switchMasterView('table')" type="button">Table</button>
+                    <button class="v-switch-btn" id="btnViewCards" onclick="switchMasterView('cards')" type="button">Cards</button>
                 </div>
             </div>
         </div>
@@ -1240,14 +1220,14 @@
             <table class="qtab">
                 <thead>
                     <tr>
-                        <th style="width: 50px;">Queue</th>
-                        <th style="width: 55px;">Door</th>
-                        <th style="width: 100px;">Plate No.</th>
-                        <th style="width: 110px;">Driver</th>
-                        <th style="width: 110px;">Hauler / Cargo</th>
-                        <th style="width: 95px;">Station</th>
-                        <th style="width: 130px;">5-Stage OTC Progress</th>
-                        <th style="width: 80px;">Status</th>
+                        <th style="width: 56px;">Queue</th>
+                        <th style="width: 68px;">Door</th>
+                        <th style="width: 108px;">Plate No.</th>
+                        <th style="width: 115px;">Driver</th>
+                        <th style="width: 115px;">Hauler / Cargo</th>
+                        <th style="width: 100px;">Station</th>
+                        <th style="width: 145px;">5-Stage OTC Progress</th>
+                        <th style="width: 100px;">Status</th>
                     </tr>
                 </thead>
                 <tbody id="sapTableBody">
@@ -1270,8 +1250,8 @@
     <footer class="tv-ticker">
         <div class="ticker-badge">
             <span class="p-dot"></span>
-            <span class="badge-full">PENDING SAP ACTIONS:</span>
-            <span class="badge-short">PENDING:</span>
+            <span class="badge-full">PENDING SAP ACTIONS</span>
+            <span class="badge-short">PENDING</span>
         </div>
         <div class="ticker-track">
             <div class="ticker-content" id="sapTickerContent">
@@ -1283,18 +1263,20 @@
     <script>
         const socket = io();
 
+        const STANDBY_MONITOR_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
+
         function updateClock() {
             const now = new Date();
             const clockEl = document.getElementById('tvClock');
             const dateEl = document.getElementById('tvDate');
 
             if (clockEl) {
-                clockEl.textContent = now.toLocaleTimeString('en-US', { 
-                    timeZone: 'Asia/Manila', 
-                    hour: 'numeric', 
-                    minute: '2-digit', 
-                    second: '2-digit', 
-                    hour12: true 
+                clockEl.textContent = now.toLocaleTimeString('en-US', {
+                    timeZone: 'Asia/Manila',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true
                 });
             }
             if (dateEl) {
@@ -1310,11 +1292,16 @@
             return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         }
 
-        // Extract numeric portion from queue code (e.g. Q001 -> 1, Q055 -> 55)
         function getQueueNum(q) {
             if (!q) return 999999;
             const match = String(q).match(/\d+/);
             return match ? parseInt(match[0], 10) : 999999;
+        }
+
+        function fmtDoor(d) {
+            const n = Number(d);
+            if (!n) return '—';
+            return `DOOR ${n < 10 ? '0' + n : n}`;
         }
 
         async function fetchSapQueue() {
@@ -1330,7 +1317,6 @@
         }
 
         function renderSapBoard(trucks, effectiveCutoff) {
-            // ── Accurate Plant KPIs ──
             let awaitingTransfer = 0;
             let transferredSap = 0;
             let inDocumentation = 0;
@@ -1356,13 +1342,8 @@
             document.getElementById('kpiTransferredWh').textContent = transferredWh;
             document.getElementById('kpiDeparted').textContent = departed;
 
-            // ── Render 3 Station Pods ──
             renderAnalystPods(trucks);
-
-            // ── Render Master Queue Table ──
             renderMasterTable(trucks, effectiveCutoff);
-
-            // ── Render Continuous Bottom Ticker ──
             renderTicker(trucks);
         }
 
@@ -1370,7 +1351,6 @@
             const podZone = document.getElementById('analystPodZone');
             if (!podZone) return;
 
-            // Active Pipeline Ranking:
             const processingTrucks = trucks.filter(t => t.sap_doc_start && !t.sap_doc_end && t.status !== 'Departed');
             const receivedTrucks = trucks.filter(t => t.doc_received_from_warehouse && !t.sap_doc_start && !t.doc_transfer_to_warehouse && t.status !== 'Departed');
             const inSapTrucks = trucks.filter(t => t.doc_transfer_to_sap && !t.doc_received_from_warehouse && t.status !== 'Departed');
@@ -1395,7 +1375,7 @@
 
             const assignedTruckIds = new Set();
 
-            const podHtml = stations.map((stn, idx) => {
+            const podHtml = stations.map(stn => {
                 let activeTruck = activePool.find(t => {
                     if (assignedTruckIds.has(t.id)) return false;
                     const a = (t.sap_analyst || '').toLowerCase();
@@ -1413,38 +1393,45 @@
                 const queuedNext = activePool.filter(t => !assignedTruckIds.has(t.id)).slice(0, 2);
 
                 if (activeTruck) {
-                    const doorText = activeTruck.loading_door ? `Door ${activeTruck.loading_door}` : 'Door —';
+                    const doorText = fmtDoor(activeTruck.loading_door);
                     const driverText = activeTruck.driver_name || '—';
                     const haulerText = activeTruck.company || activeTruck.load_type || '—';
 
-                    let statusTag = 'ACTIVE DOCUMENT IN PIPELINE';
+                    let statusTag = 'Active Document in Pipeline';
                     let statusPillClass = 'act';
-                    let statusPillText = '⚡ PROCESSING';
+                    let statusPillText = 'PROCESSING';
+                    let podCardClass = 'pod-card active';
 
                     if (activeTruck.sap_doc_start && !activeTruck.sap_doc_end) {
                         statusTag = 'Document Under Active SAP Processing';
                         statusPillClass = 'act';
-                        statusPillText = '⚡ PROCESSING';
+                        statusPillText = 'PROCESSING';
+                        podCardClass = 'pod-card active';
                     } else if (activeTruck.doc_received_from_warehouse) {
-                        statusTag = 'Physical Documents Received • Ready';
+                        statusTag = 'Physical Documents Received · Ready';
                         statusPillClass = 'in-sap';
-                        statusPillText = '📦 DOCS RECEIVED';
+                        statusPillText = 'DOCS RECEIVED';
+                        podCardClass = 'pod-card active';
                     } else if (activeTruck.doc_transfer_to_sap) {
-                        statusTag = 'Transferred to SAP • Pending Physical Docs';
+                        statusTag = 'Transferred to SAP · Pending Physical Docs';
                         statusPillClass = 'in-sap';
-                        statusPillText = '📄 IN SAP QUEUE';
+                        statusPillText = 'IN SAP QUEUE';
+                        podCardClass = 'pod-card active';
                     } else if (activeTruck.doc_transfer_to_warehouse) {
-                        statusTag = 'Processing Done • Ready for WH Runner';
+                        statusTag = 'Documentation Complete · Ready for WH Runner';
                         statusPillClass = 'ready';
-                        statusPillText = '🏃 READY FOR WH';
+                        statusPillText = 'READY FOR WH';
+                        podCardClass = 'pod-card ready-brand';
                     } else if (activeTruck.status === 'Completed') {
-                        statusTag = 'Loading Finished • Awaiting SAP Transfer';
-                        statusPillClass = 'incoming';
-                        statusPillText = '⏳ AWAITING SAP';
+                        statusTag = 'Loading Finished · Awaiting SAP Transfer';
+                        statusPillClass = 'in-sap';
+                        statusPillText = 'AWAITING SAP';
+                        podCardClass = 'pod-card active';
                     } else if (activeTruck.status === 'Loading') {
-                        statusTag = `Currently Loading at Door ${activeTruck.loading_door || 'Bay'}`;
+                        statusTag = `Currently Loading at ${doorText}`;
                         statusPillClass = 'incoming';
-                        statusPillText = '🚛 INCOMING TRUCK';
+                        statusPillText = 'INCOMING TRUCK';
+                        podCardClass = 'pod-card ready-brand';
                     }
 
                     const s1Class = activeTruck.doc_transfer_to_sap ? 'done' : 'pending';
@@ -1455,23 +1442,23 @@
 
                     const queueHtml = queuedNext.length > 0 ? `
                         <div class="pod-queue">
-                            <div class="q-hdr">📋 Next in Pipeline (${queuedNext.length})</div>
+                            <div class="q-hdr">Next in Station Queue (${queuedNext.length})</div>
                             ${queuedNext.map(q => `
                                 <div class="pod-q-item">
                                     <span class="qq">${escapeHtml(q.queue)}</span>
                                     <span class="qp">${escapeHtml(q.truck_number)}</span>
-                                    <span class="qs">${escapeHtml(q.status === 'Loading' ? ('DOOR ' + (q.loading_door || '?')) : q.status)}</span>
+                                    <span class="qs">${escapeHtml(q.status === 'Loading' ? fmtDoor(q.loading_door) : q.status)}</span>
                                 </div>
                             `).join('')}
                         </div>
                     ` : `
                         <div class="pod-queue">
-                            <div class="q-hdr" style="color:#334155;">No pending trucks behind</div>
+                            <div class="q-hdr" style="color:#475569;">No pending trucks behind</div>
                         </div>
                     `;
 
                     return `
-                        <div class="pod-card active">
+                        <div class="${podCardClass}">
                             <div class="pod-hdr">
                                 <div class="pod-badge">
                                     <span class="station-tag">${stn.tag}</span>
@@ -1482,16 +1469,20 @@
                             <div class="pod-body">
                                 <div class="active-pod-truck">
                                     <div class="tagline">${statusTag}</div>
-                                    <div class="big-plate">${escapeHtml(activeTruck.truck_number)}</div>
-                                    <div class="q-door">${escapeHtml(activeTruck.queue)} • ${doorText}</div>
-                                    <div class="meta-row"><span class="k">Driver:</span><span class="v">${escapeHtml(driverText)}</span></div>
-                                    <div class="meta-row"><span class="k">Hauler:</span><span class="v">${escapeHtml(haulerText)}</span></div>
+                                    <div class="plate-row">
+                                        <div class="big-plate">${escapeHtml(activeTruck.truck_number)}</div>
+                                        <div class="q-door">${escapeHtml(activeTruck.queue)} &middot; ${doorText}</div>
+                                    </div>
+                                    <div class="meta-grid">
+                                        <div class="meta-cell"><span class="k">Driver</span><span class="v">${escapeHtml(driverText)}</span></div>
+                                        <div class="meta-cell"><span class="k">Hauler / Cargo</span><span class="v">${escapeHtml(haulerText)}</span></div>
+                                    </div>
                                     <div class="led-pipeline">
-                                        <div class="led-step ${s1Class}" title="1. To SAP"></div>
-                                        <div class="led-step ${s2Class}" title="2. Docs Received"></div>
-                                        <div class="led-step ${s3Class}" title="3. Analyst Assigned"></div>
-                                        <div class="led-step ${s4Class}" title="4. In Processing"></div>
-                                        <div class="led-step ${s5Class}" title="5. Ready for WH"></div>
+                                        <div class="led-seg ${s1Class}" title="1. To SAP"><div class="led-step ${s1Class}"></div><span class="led-lbl">TRF</span></div>
+                                        <div class="led-seg ${s2Class}" title="2. Docs Received"><div class="led-step ${s2Class}"></div><span class="led-lbl">RCV</span></div>
+                                        <div class="led-seg ${s3Class}" title="3. Analyst Assigned"><div class="led-step ${s3Class}"></div><span class="led-lbl">ASN</span></div>
+                                        <div class="led-seg ${s4Class}" title="4. SAP Processing"><div class="led-step ${s4Class}"></div><span class="led-lbl">PRC</span></div>
+                                        <div class="led-seg ${s5Class}" title="5. Ready for WH"><div class="led-step ${s5Class}"></div><span class="led-lbl">WH</span></div>
                                     </div>
                                 </div>
                                 ${queueHtml}
@@ -1510,9 +1501,9 @@
                             </div>
                             <div class="pod-body">
                                 <div class="pod-standby">
-                                    <div class="icon">⏳</div>
+                                    ${STANDBY_MONITOR_SVG}
                                     <div class="title">STATION STANDBY</div>
-                                    <div class="sub">Ready for document assignment</div>
+                                    <div class="sub">Ready for next SAP document batch</div>
                                 </div>
                             </div>
                         </div>
@@ -1546,18 +1537,15 @@
                 return 3;
             }
 
-            // Exclude cancelled trucks
             let list = allTrucks.filter(t => t.status !== 'Cancelled');
 
-            // Completed & Departed: Only include trucks starting from Queue 1 of the active day/cycle
             if (effectiveCutoff) {
                 list = list.filter(t => {
                     const isDeparted = t.status === 'Departed' || !!t.departed_time;
-                    if (!isDeparted) return true; // keep all active & waiting trucks
+                    if (!isDeparted) return true;
                     return (t.arrival_timestamp && t.arrival_timestamp >= effectiveCutoff) || (t.date && t.date >= effectiveCutoff.slice(0, 10));
                 });
             } else {
-                // Client fallback: find latest Q001 in sequence
                 const q1List = list.filter(t => t.queue === 'Q001' || t.queue === 'Q-001');
                 if (q1List.length > 0) {
                     const latestQ1Id = Math.max(...q1List.map(t => t.id || 0));
@@ -1569,21 +1557,14 @@
                 }
             }
 
-            // 1. Tier (Active -> Pending -> Completed)
-            // 2. Queue sequence (Q001, Q002...)
             list.sort((a, b) => {
                 const tierA = getTier(a);
                 const tierB = getTier(b);
-
-                if (tierA !== tierB) {
-                    return tierA - tierB;
-                }
+                if (tierA !== tierB) return tierA - tierB;
 
                 const qA = getQueueNum(a.queue);
                 const qB = getQueueNum(b.queue);
-                if (qA !== qB) {
-                    return qA - qB;
-                }
+                if (qA !== qB) return qA - qB;
 
                 return (b.id || 0) - (a.id || 0);
             });
@@ -1593,7 +1574,7 @@
             const doneCount = list.filter(t => getTier(t) === 3).length;
 
             if (countTag) {
-                countTag.textContent = `${activeCount} Active • ${pendingCount} Pending • ${doneCount} Completed`;
+                countTag.textContent = `${activeCount} Active · ${pendingCount} Pending · ${doneCount} Completed`;
             }
 
             if (list.length === 0) {
@@ -1626,15 +1607,15 @@
                     let secClass = '';
                     let count = 0;
                     if (tier === 1) {
-                        secTitle = '⚡ ACTIVE TRUCKS IN SAP &amp; LOADING DOORS';
+                        secTitle = 'ACTIVE TRUCKS IN SAP &amp; LOADING DOORS';
                         secClass = 'active-sec';
                         count = activeCount;
                     } else if (tier === 2) {
-                        secTitle = '⏳ PENDING SAP QUEUE &amp; YARD WAITING';
+                        secTitle = 'PENDING SAP QUEUE &amp; YARD WAITING';
                         secClass = 'pending-sec';
                         count = pendingCount;
                     } else if (tier === 3) {
-                        secTitle = '✅ COMPLETED &amp; DEPARTED RECORDS';
+                        secTitle = 'COMPLETED &amp; DEPARTED RECORDS';
                         secClass = 'done-sec';
                         count = doneCount;
                     }
@@ -1643,31 +1624,38 @@
                     lastTier = tier;
                 }
 
-                const doorBadge = t.loading_door 
-                    ? `<span style="background:#071220;color:#38bdf8;padding:2px 6px;border-radius:4px;font-weight:800;font-size:10.5px;border:1px solid #1e3a5f;">Door ${t.loading_door}</span>`
-                    : '<span style="color:#64748b;">—</span>';
+                const doorBadge = t.loading_door
+                    ? `<span style="font-family:var(--font-din);background:#141C26;color:#CBD5E1;padding:2px 7px;border-radius:4px;font-weight:700;font-size:11px;border:1px solid #253141;">${fmtDoor(t.loading_door)}</span>`
+                    : '<span style="color:#475569;">—</span>';
 
-                let stationBadge = '<span style="color:#64748b;">Unassigned</span>';
+                let stationBadge = '<span style="color:#64748B;">Unassigned</span>';
                 if (t.sap_analyst) {
                     const a = t.sap_analyst.toLowerCase();
-                    if (a.includes('1')) stationBadge = '<span style="color:var(--sky);font-weight:800;">Analyst 1</span>';
-                    else if (a.includes('2')) stationBadge = '<span style="color:var(--sky);font-weight:800;">Analyst 2</span>';
-                    else if (a.includes('3')) stationBadge = '<span style="color:var(--sky);font-weight:800;">Analyst 3</span>';
-                    else stationBadge = `<span style="color:var(--sky);font-weight:700;">${escapeHtml(t.sap_analyst.split(' ')[0])}</span>`;
+                    if (a.includes('1')) stationBadge = '<span style="color:#E2E8F0;font-weight:700;">Analyst 1</span>';
+                    else if (a.includes('2')) stationBadge = '<span style="color:#E2E8F0;font-weight:700;">Analyst 2</span>';
+                    else if (a.includes('3')) stationBadge = '<span style="color:#E2E8F0;font-weight:700;">Analyst 3</span>';
+                    else stationBadge = `<span style="color:#E2E8F0;font-weight:700;">${escapeHtml(t.sap_analyst)}</span>`;
                 }
 
-                const d1 = t.doc_transfer_to_sap ? '<span class="mp-dot mp-done">✓</span>' : '<span class="mp-dot mp-pend"></span>';
-                const d2 = t.doc_received_from_warehouse ? '<span class="mp-dot mp-done">✓</span>' : '<span class="mp-dot mp-pend"></span>';
-                const d3 = t.sap_analyst ? '<span class="mp-dot mp-done">✓</span>' : '<span class="mp-dot mp-pend"></span>';
-                const d4 = t.sap_doc_start ? (t.sap_doc_end ? '<span class="mp-dot mp-done">✓</span>' : '<span class="mp-dot mp-act">⏳</span>') : '<span class="mp-dot mp-pend"></span>';
-                const d5 = t.doc_transfer_to_warehouse ? '<span class="mp-dot mp-done">✓</span>' : '<span class="mp-dot mp-pend"></span>';
+                const s1 = !!t.doc_transfer_to_sap;
+                const s2 = !!t.doc_received_from_warehouse;
+                const s3 = !!t.sap_analyst;
+                const s4Done = !!t.sap_doc_end;
+                const s4Act = !!t.sap_doc_start && !t.sap_doc_end;
+                const s5 = !!t.doc_transfer_to_warehouse;
+
+                const d1 = s1 ? '<span class="mp-dot mp-done">1</span>' : '<span class="mp-dot mp-pend">1</span>';
+                const d2 = s2 ? '<span class="mp-dot mp-done">2</span>' : '<span class="mp-dot mp-pend">2</span>';
+                const d3 = s3 ? '<span class="mp-dot mp-done">3</span>' : '<span class="mp-dot mp-pend">3</span>';
+                const d4 = s4Done ? '<span class="mp-dot mp-done">4</span>' : (s4Act ? '<span class="mp-dot mp-act">4</span>' : '<span class="mp-dot mp-pend">4</span>');
+                const d5 = s5 ? '<span class="mp-dot mp-done">5</span>' : '<span class="mp-dot mp-pend">5</span>';
 
                 const pipelineHtml = `
                     <div class="mini-pipe">
-                        ${d1}<span class="mp-arr">→</span>
-                        ${d2}<span class="mp-arr">→</span>
-                        ${d3}<span class="mp-arr">→</span>
-                        ${d4}<span class="mp-arr">→</span>
+                        ${d1}<span class="mp-line ${s1 && s2 ? 'done' : ''}"></span>
+                        ${d2}<span class="mp-line ${s2 && s3 ? 'done' : ''}"></span>
+                        ${d3}<span class="mp-line ${s3 && (s4Done || s4Act) ? 'done' : ''}"></span>
+                        ${d4}<span class="mp-line ${s4Done && s5 ? 'done' : ''}"></span>
                         ${d5}
                     </div>
                 `;
@@ -1679,7 +1667,7 @@
                     statusBadge = '<span class="stb stb-dep">Departed</span>';
                 } else if (t.doc_transfer_to_warehouse) {
                     statusBadge = '<span class="stb stb-r">Ready WH</span>';
-                    rowClass = 'active-row';
+                    rowClass = 'loading-row';
                 } else if (t.sap_doc_start && !t.sap_doc_end) {
                     statusBadge = '<span class="stb stb-p">Processing</span>';
                     rowClass = 'active-row';
@@ -1694,23 +1682,23 @@
                 } else if (t.status === 'Completed') {
                     statusBadge = '<span class="stb stb-a">Awaiting SAP</span>';
                 } else if (t.status === 'Loading') {
-                    statusBadge = `<span class="stb stb-load">Door ${t.loading_door || '?'}</span>`;
+                    statusBadge = `<span class="stb stb-load">${fmtDoor(t.loading_door)}</span>`;
                     rowClass = 'loading-row';
                 } else if (t.status === 'Called') {
                     statusBadge = '<span class="stb stb-call">Called</span>';
-                    rowClass = 'loading-row';
+                    rowClass = 'active-row';
                 }
 
                 const haulerCargo = (t.company || t.load_type)
-                    ? `<span style="color:#cbd5e1;">${escapeHtml(t.company || '—')}</span>`
-                    : '<span style="color:#64748b;">—</span>';
+                    ? `<span style="color:#94A3B8;">${escapeHtml(t.company || t.load_type)}</span>`
+                    : '<span style="color:#475569;">—</span>';
 
                 rowsHtml += `
                     <tr class="${rowClass}">
-                        <td style="font-weight:900;color:var(--sky);font-size:12px;">${escapeHtml(t.queue)}</td>
+                        <td style="font-family:var(--font-mono);font-weight:700;color:var(--emerald-text);font-size:11.5px;">${escapeHtml(t.queue)}</td>
                         <td>${doorBadge}</td>
-                        <td style="font-family:'Courier Prime',monospace;font-weight:700;color:${rowClass ? 'var(--lime)' : '#f8fafc'};font-size:12px;">${escapeHtml(t.truck_number)}</td>
-                        <td style="font-weight:600;">${escapeHtml(t.driver_name)}</td>
+                        <td style="font-family:var(--font-mono);font-weight:700;color:#FFFFFF;font-size:12px;">${escapeHtml(t.truck_number)}</td>
+                        <td style="font-weight:600;color:#E2E8F0;">${escapeHtml(t.driver_name)}</td>
                         <td>${haulerCargo}</td>
                         <td>${stationBadge}</td>
                         <td>${pipelineHtml}</td>
@@ -1812,35 +1800,35 @@
                             queue: t.queue,
                             plate: t.truck_number,
                             tagClass: 'tag-urgent',
-                            action: '🚨 Awaiting Transfer to SAP'
+                            action: 'Awaiting Transfer to SAP'
                         });
                     } else if (t.doc_transfer_to_sap && !t.doc_received_from_warehouse) {
                         pendingTasks.push({
                             queue: t.queue,
                             plate: t.truck_number,
                             tagClass: 'tag-wait',
-                            action: '📦 Pending Doc Received from WH'
+                            action: 'Pending Doc Received from WH'
                         });
                     } else if (t.doc_received_from_warehouse && !t.sap_doc_start) {
                         pendingTasks.push({
                             queue: t.queue,
                             plate: t.truck_number,
                             tagClass: 'tag-urgent',
-                            action: '▶ Ready for SAP Doc Processing'
+                            action: 'Ready for SAP Doc Processing'
                         });
                     } else if (t.sap_doc_start && !t.sap_doc_end) {
                         pendingTasks.push({
                             queue: t.queue,
                             plate: t.truck_number,
                             tagClass: 'tag-wait',
-                            action: '⏳ In Processing at SAP'
+                            action: 'In Processing at SAP'
                         });
                     } else if (t.doc_transfer_to_warehouse && !t.doc_runner_received) {
                         pendingTasks.push({
                             queue: t.queue,
                             plate: t.truck_number,
                             tagClass: 'tag-ready',
-                            action: '🏃 Ready for WH • Send Runner Now'
+                            action: 'Ready for WH · Send Runner Now'
                         });
                     }
                 }
@@ -1851,29 +1839,27 @@
                     queue: t.queue,
                     plate: t.truck_number,
                     tagClass: 'tag-load',
-                    action: `🚛 Door ${t.loading_door || '?'} Loading (Incoming)`
+                    action: `${fmtDoor(t.loading_door)} Loading (Incoming)`
                 });
             });
 
             if (pendingTasks.length === 0) {
                 tickerEl.style.animationDuration = '35s';
                 tickerEl.innerHTML = `
-                    <span class="ticker-item"><strong style="color:var(--lime);">✅ All documents are up to date. No pending SAP tasks at this time.</strong></span>
+                    <span class="ticker-item"><strong style="color:var(--emerald-text);">All documents are up to date · No pending SAP actions at this time</strong></span>
                 `;
                 return;
             }
 
             const itemsHtml = pendingTasks.map(item => `
                 <span class="ticker-item">
-                    <strong>${escapeHtml(item.queue)} • ${escapeHtml(item.plate)}</strong>
+                    <strong>${escapeHtml(item.queue)} &middot; ${escapeHtml(item.plate)}</strong>
                     <span class="action-tag ${item.tagClass}">${escapeHtml(item.action)}</span>
                 </span>
             `).join('');
 
             tickerEl.innerHTML = itemsHtml + itemsHtml;
 
-            // Comfortable human-readable scroll speed:
-            // ~8 seconds per unique item, minimum 60 seconds duration
             const durationSec = Math.max(60, pendingTasks.length * 8);
             tickerEl.style.animationDuration = durationSec + 's';
         }
@@ -1905,7 +1891,6 @@
         socket.on('runner_docs_received', scheduleFetchSapQueue);
         socket.on('queue_sequence_reset', scheduleFetchSapQueue);
 
-        // Restore view preference (Table vs Cards)
         try {
             const savedView = localStorage.getItem('mhc_sap_view_mode');
             if (savedView === 'cards') {
