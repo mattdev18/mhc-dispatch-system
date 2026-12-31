@@ -810,8 +810,10 @@ function departTruck(id) {
     }
 
     pendingDepartTruckId = id;
-    const isAdminOverride = !!(user && user.role === 'admin' && !truck.doc_runner_received);
+    const isAdminUser = !!(user && user.role === 'admin');
+    const isAdminOverride = !!(isAdminUser && !truck.doc_runner_received);
     const overrideBox = document.getElementById('departOverrideReasonBox');
+    const overrideHeader = document.getElementById('departOverrideReasonHeader');
     const chk1 = document.getElementById('departOverrideChk1');
     const chk2 = document.getElementById('departOverrideChk2');
     const noteEl = document.getElementById('departOverrideNote');
@@ -821,8 +823,14 @@ function departTruck(id) {
     if (chk2) chk2.checked = false;
     if (noteEl) noteEl.value = '';
     if (overrideBox) {
-        overrideBox.style.display = isAdminOverride ? 'block' : 'none';
-        overrideBox.dataset.active = isAdminOverride ? '1' : '0';
+        overrideBox.style.display = isAdminUser ? 'block' : 'none';
+        overrideBox.dataset.active = isAdminUser ? '1' : '0';
+        overrideBox.dataset.required = isAdminOverride ? '1' : '0';
+    }
+    if (overrideHeader) {
+        overrideHeader.textContent = isAdminOverride
+            ? '⚠️ Select Admin Override Reason (Required — Logged to Reports):'
+            : '📝 Admin Depart Remarks / Options (Optional — Logged to Reports):';
     }
     if (confirmBtn) {
         confirmBtn.disabled = isAdminOverride;
@@ -844,7 +852,7 @@ function departTruck(id) {
 function updateDepartOverrideBtnState() {
     const overrideBox = document.getElementById('departOverrideReasonBox');
     const confirmBtn = document.getElementById('btnConfirmDepart');
-    if (!overrideBox || overrideBox.dataset.active !== '1' || !confirmBtn) return;
+    if (!overrideBox || overrideBox.dataset.required !== '1' || !confirmBtn) return;
     const chk1 = document.getElementById('departOverrideChk1');
     const chk2 = document.getElementById('departOverrideChk2');
     const note = (document.getElementById('departOverrideNote')?.value || '').trim();
@@ -869,10 +877,10 @@ async function executeDepartTruck() {
         const chk2 = document.getElementById('departOverrideChk2');
         const note = (document.getElementById('departOverrideNote')?.value || '').trim();
         if (chk1 && chk1.checked) parts.push('Warehouse runner did not log receipt in system');
-        if (chk2 && chk2.checked) parts.push('Truck already physically departed plant');
+        if (chk2 && chk2.checked) parts.push('Dispatcher / Warehouse did not use the system');
         if (note) parts.push(note);
         overrideReason = parts.join(' | ');
-        if (!overrideReason) {
+        if (overrideBox.dataset.required === '1' && !overrideReason) {
             alert('Please select at least one override reason or enter a note.');
             return;
         }
