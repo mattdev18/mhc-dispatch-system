@@ -194,28 +194,38 @@ function renderReportTable(trucks) {
 }
 
 // Helper: convert already-cached navbar MHC logo to pure base64 PNG (0 extra network requests)
-// Preserves exact 360x412 aspect ratio on a crisp white pad so it renders cleanly in Excel
+// Draws at exact 1:1 Excel pixel dimensions (136x72px) with the 360:412 logo centered inside A1:B3
+// so Excel never stretches, blows up, or overflows the logo onto Row 4/5
 function getCachedMhcLogoBase64() {
     try {
         const img = document.querySelector('img.mhc-logo');
         if (!img || !img.complete || !img.naturalWidth) return null;
-        const targetH = 110;
+        const canvasW = 136;
+        const canvasH = 72;
+        const logoH = 62;
         const ratio = img.naturalWidth / img.naturalHeight;
-        const targetW = Math.round(targetH * ratio);
-        const pad = 10;
+        const logoW = Math.round(logoH * ratio);
+        const offsetX = Math.max(0, Math.round((canvasW - logoW) / 2));
+        const offsetY = Math.max(0, Math.round((canvasH - logoH) / 2));
+
         const canvas = document.createElement('canvas');
-        canvas.width = targetW + pad * 2;
-        canvas.height = targetH + pad * 2;
+        canvas.width = canvasW;
+        canvas.height = canvasH;
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, pad, pad, targetW, targetH);
+        ctx.fillRect(0, 0, canvasW, canvasH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, offsetX, offsetY, logoW, logoH);
+
         const dataUrl = canvas.toDataURL('image/png');
         const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
         return {
             base64,
-            displayW: Math.round(canvas.width * 0.45),
-            displayH: Math.round(canvas.height * 0.45)
+            pxW: canvasW,
+            pxH: canvasH,
+            ptW: (canvasW * 0.75).toFixed(1),
+            ptH: (canvasH * 0.75).toFixed(1)
         };
     } catch (e) {
         return null;
@@ -230,7 +240,17 @@ function wrapBase64Lines(b64, lineLen = 76) {
     return out.join('\r\n');
 }
 
-// ── Export to Compact Branded Official Report (.xls) with MHC Logo & Zero Horizontal Scroll ──
+function colIndexToLetter(n) {
+    let s = '';
+    while (n > 0) {
+        const rem = (n - 1) % 26;
+        s = String.fromCharCode(65 + rem) + s;
+        n = Math.floor((n - 1) / 26);
+    }
+    return s;
+}
+
+// ── Export to Compact Branded Official Report (.xls) with MHC Logo, AutoFilter & Freeze Panes ──
 // 100% client-side in browser — 0 extra Render/Supabase bandwidth
 function exportExcel() {
     if (reportTrucks.length === 0) {
@@ -244,37 +264,45 @@ function exportExcel() {
 
     // 25 columns: WH Recorder & Recorder (Manual DR) side-by-side + SAP Duration (Mins) after SAP Doc End
     const cols = [
-        { label: 'Queue Number', w: 58, bg: '#166534' },
-        { label: 'Date', w: 72, bg: '#166534' },
-        { label: 'Truck / Plate Number', w: 92, bg: '#166534' },
-        { label: 'Driver Name', w: 105, bg: '#166534' },
-        { label: 'Warehouse Recorder', w: 92, bg: '#0369a1' },
-        { label: 'Recorder (Manual DR)', w: 98, bg: '#5b21b6' },
-        { label: 'Company / Hauler', w: 105, bg: '#166534' },
-        { label: 'Contact Number', w: 86, bg: '#166534' },
-        { label: 'Product / Load', w: 88, bg: '#166534' },
-        { label: 'Destination', w: 92, bg: '#166534' },
-        { label: 'Reference / FO / SO', w: 88, bg: '#166534' },
-        { label: 'Priority Category', w: 76, bg: '#166534' },
-        { label: 'Loading Door', w: 58, bg: '#166534' },
-        { label: 'Arrival Time', w: 74, bg: '#0f172a' },
-        { label: 'Called Time', w: 74, bg: '#0f172a' },
-        { label: 'Times Called', w: 54, bg: '#0f172a' },
-        { label: 'Loading Time', w: 74, bg: '#0f172a' },
-        { label: 'Completed Time', w: 76, bg: '#0f172a' },
-        { label: 'Doc Transfer to SAP', w: 76, bg: '#1e3a8a' },
-        { label: 'Doc Received from Warehouse', w: 82, bg: '#1e3a8a' },
-        { label: 'SAP Analyst / OTC', w: 100, bg: '#1e3a8a' },
-        { label: 'SAP Doc Start', w: 74, bg: '#1e3a8a' },
-        { label: 'SAP Doc End', w: 74, bg: '#1e3a8a' },
-        { label: 'SAP Duration (Mins)', w: 78, bg: '#047857' },
-        { label: 'Remarks', w: 145, bg: '#334155' }
+        { label: 'Queue Number', w: 72, bg: '#166534' },
+        { label: 'Date', w: 80, bg: '#166534' },
+        { label: 'Truck / Plate Number', w: 98, bg: '#166534' },
+        { label: 'Driver Name', w: 108, bg: '#166534' },
+        { label: 'Warehouse Recorder', w: 100, bg: '#0369a1' },
+        { label: 'Recorder (Manual DR)', w: 104, bg: '#5b21b6' },
+        { label: 'Company / Hauler', w: 108, bg: '#166534' },
+        { label: 'Contact Number', w: 92, bg: '#166534' },
+        { label: 'Product / Load', w: 92, bg: '#166534' },
+        { label: 'Destination', w: 96, bg: '#166534' },
+        { label: 'Reference / FO / SO', w: 94, bg: '#166534' },
+        { label: 'Priority Category', w: 84, bg: '#166534' },
+        { label: 'Loading Door', w: 70, bg: '#166534' },
+        { label: 'Arrival Time', w: 80, bg: '#0f172a' },
+        { label: 'Called Time', w: 80, bg: '#0f172a' },
+        { label: 'Times Called', w: 68, bg: '#0f172a' },
+        { label: 'Loading Time', w: 80, bg: '#0f172a' },
+        { label: 'Completed Time', w: 82, bg: '#0f172a' },
+        { label: 'Doc Transfer to SAP', w: 84, bg: '#1e3a8a' },
+        { label: 'Doc Received from Warehouse', w: 92, bg: '#1e3a8a' },
+        { label: 'SAP Analyst / OTC', w: 104, bg: '#1e3a8a' },
+        { label: 'SAP Doc Start', w: 80, bg: '#1e3a8a' },
+        { label: 'SAP Doc End', w: 80, bg: '#1e3a8a' },
+        { label: 'SAP Duration (Mins)', w: 86, bg: '#047857' },
+        { label: 'Remarks', w: 150, bg: '#334155' }
     ];
 
+    const lastColLetter = colIndexToLetter(cols.length);
+    const headerRowNum = 5;
+    const lastDataRow = headerRowNum + reportTrucks.length;
+    const filterRange = `$A$${headerRowNum}:$${lastColLetter}$${lastDataRow}`;
+
     const colGroupHtml = cols.map(c => `<col style="width:${c.w}px;">`).join('');
-    const thHtml = cols.map(c =>
-        `<th style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:8.5pt;padding:5px 4px;border:1px solid #cbd5e1;text-align:center;word-wrap:break-word;">${c.label}</th>`
-    ).join('');
+    const thHtml = cols.map((c, idx) => {
+        const afAttr = idx === 0
+            ? `x:autofilter="all" x:autofilterrange="${filterRange}"`
+            : `x:autofilter="all"`;
+        return `<td ${afAttr} align="center" valign="middle" style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:8.5pt;padding:6px 5px;border:1px solid #cbd5e1;text-align:center;vertical-align:middle;word-wrap:break-word;white-space:normal;">${c.label}</td>`;
+    }).join('');
 
     const rowsHtml = reportTrucks.map((t, idx) => {
         const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
@@ -309,40 +337,72 @@ function exportExcel() {
 
         return `<tr>${cells.map((val, cIdx) => {
             const centerCols = [0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23];
-            const align = centerCols.includes(cIdx) ? 'text-align:center;' : '';
-            return `<td style="background:${bg};color:#0f172a;font-size:8.5pt;padding:4px 4px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
+            const align = centerCols.includes(cIdx) ? 'text-align:center;' : 'text-align:left;';
+            return `<td style="background:${bg};color:#0f172a;font-size:8.5pt;padding:4px 5px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
         }).join('')}</tr>`;
     }).join('');
 
     const logoLocation = 'file:///C:/mhc-logo.png';
     const logoHtml = logoInfo
-        ? `<img src="${logoLocation}" width="${logoInfo.displayW}" height="${logoInfo.displayH}" style="vertical-align:middle;" alt="May Harvest Corporation" />`
+        ? `<img src="${logoLocation}" width="${logoInfo.pxW}" height="${logoInfo.pxH}" style="width:${logoInfo.ptW}pt;height:${logoInfo.ptH}pt;vertical-align:middle;" alt="May Harvest Corporation" />`
         : '<b style="color:#166534;font-size:11pt;">MHC</b>';
 
     const htmlDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>MHC Dispatch Report</x:Name><x:WorksheetOptions><x:FitToPage/><x:Print><x:FitWidth>1</x:FitWidth><x:FitHeight>0</x:FitHeight></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+<!--[if gte mso 9]><xml>
+<x:ExcelWorkbook>
+  <x:ExcelWorksheets>
+    <x:ExcelWorksheet>
+      <x:Name>MHC Dispatch Report</x:Name>
+      <x:WorksheetOptions>
+        <x:FitToPage/>
+        <x:Print>
+          <x:FitWidth>1</x:FitWidth>
+          <x:FitHeight>0</x:FitHeight>
+        </x:Print>
+        <x:Selected/>
+        <x:FreezePanes/>
+        <x:FrozenNoSplit/>
+        <x:SplitHorizontal>${headerRowNum}</x:SplitHorizontal>
+        <x:TopRowBottomPane>${headerRowNum}</x:TopRowBottomPane>
+        <x:ActivePane>2</x:ActivePane>
+        <x:Panes>
+          <x:Pane>
+            <x:Number>3</x:Number>
+          </x:Pane>
+          <x:Pane>
+            <x:Number>2</x:Number>
+            <x:ActiveRow>${headerRowNum}</x:ActiveRow>
+            <x:ActiveCol>0</x:ActiveCol>
+          </x:Pane>
+        </x:Panes>
+      </x:WorksheetOptions>
+    </x:ExcelWorksheet>
+  </x:ExcelWorksheets>
+</x:ExcelWorkbook>
+</xml><![endif]-->
 <style>
   body { font-family: Calibri, Arial, sans-serif; margin: 0; }
   table { border-collapse: collapse; }
+  .banner-left { text-align: left !important; }
 </style>
 </head>
 <body>
   <table>
     <colgroup>${colGroupHtml}</colgroup>
-    <tr style="height:24pt;">
-      <td colspan="2" rowspan="3" style="background:#ffffff;text-align:center;vertical-align:middle;padding:4px;border:1px solid #0f172a;">${logoHtml}</td>
-      <td colspan="${cols.length - 2}" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 10px;border:1px solid #0f172a;vertical-align:middle;">MAY HARVEST CORPORATION</td>
+    <tr style="height:26pt;">
+      <td colspan="2" rowspan="3" align="center" valign="middle" style="background:#ffffff;text-align:center;vertical-align:middle;padding:2px;border:1px solid #0f172a;">${logoHtml}</td>
+      <td colspan="${cols.length - 2}" align="left" valign="middle" class="banner-left" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 12px;border:1px solid #0f172a;text-align:left;vertical-align:middle;">&nbsp;MAY HARVEST CORPORATION</td>
+    </tr>
+    <tr style="height:19pt;">
+      <td colspan="${cols.length - 2}" align="left" valign="middle" class="banner-left" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 12px;border:1px solid #1e3a8a;text-align:left;vertical-align:middle;">&nbsp;Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
     </tr>
     <tr style="height:18pt;">
-      <td colspan="${cols.length - 2}" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 10px;border:1px solid #1e3a8a;vertical-align:middle;">Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
+      <td colspan="${cols.length - 2}" align="left" valign="middle" class="banner-left" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 12px;border:1px solid #cbd5e1;text-align:left;vertical-align:middle;">&nbsp;Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
     </tr>
-    <tr style="height:18pt;">
-      <td colspan="${cols.length - 2}" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 10px;border:1px solid #cbd5e1;vertical-align:middle;">Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
-    </tr>
-    <tr><td colspan="${cols.length}" style="height:5px;"></td></tr>
-    <tr>${thHtml}</tr>
+    <tr style="height:6pt;"><td colspan="${cols.length}" style="height:6pt;background:#ffffff;border:none;"></td></tr>
+    <tr style="height:28pt;">${thHtml}</tr>
     ${rowsHtml}
   </table>
 </body>
