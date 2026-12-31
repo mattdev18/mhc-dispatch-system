@@ -192,226 +192,201 @@ function renderReportTable(trucks) {
     }).join('');
 }
 
-// ── Export to Excel (.xlsx) — Styled with company header ──────────────────
+// Helper: convert already-cached navbar MHC logo to base64 data URL (0 extra network requests)
+function getCachedMhcLogoDataUrl() {
+    try {
+        const img = document.querySelector('img.mhc-logo');
+        if (!img || !img.complete || !img.naturalWidth) return '';
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, 64, 64);
+        return canvas.toDataURL('image/png');
+    } catch (e) {
+        return '';
+    }
+}
+
+// ── Export to Branded Official Excel Report (.xls) with MHC Logo & Concise Widths ──
+// 100% client-side in browser — 0 extra Render/Supabase bandwidth
 function exportExcel() {
     if (reportTrucks.length === 0) {
         alert('No records available to export.');
         return;
     }
 
-    const wb = XLSX.utils.book_new();
+    const logoDataUrl = getCachedMhcLogoDataUrl();
+    const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
+    const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
-    // ── Column headers (Row 4 — rows 1-3 are company header) ──
-    const headers = [
-        "Queue No.", "Date", "Truck / Plate No.", "Driver Name",
-        "Warehouse Recorder", "Company / Hauler", "Contact No.",
-        "Product / Load", "Destination", "Ref / FO / SO",
-        "Priority", "Loading Door", "Arrival Time", "Called Time",
-        "Times Called", "Loading Time", "Completed Time",
-        "Doc Transfer to SAP", "Doc Received from WH",
-        "SAP Analyst / OTC", "Recorder (Manual DR)", "SAP Doc Start", "SAP Doc End",
-        "Remarks", "Doc Transfer to WH", "Departed Time",
-        "Status", "Cancellation Reason"
+    const cols = [
+        { label: 'Queue', w: 58, bg: '#166534' },
+        { label: 'Date', w: 78, bg: '#166534' },
+        { label: 'Plate #', w: 96, bg: '#166534' },
+        { label: 'Driver', w: 120, bg: '#166534' },
+        { label: 'WH Recorder', w: 100, bg: '#0369a1' },
+        { label: 'Hauler', w: 115, bg: '#166534' },
+        { label: 'Load', w: 95, bg: '#166534' },
+        { label: 'Destination', w: 100, bg: '#166534' },
+        { label: 'Priority', w: 78, bg: '#166534' },
+        { label: 'Door', w: 54, bg: '#166534' },
+        { label: 'Arrival', w: 76, bg: '#0f172a' },
+        { label: 'Called', w: 76, bg: '#0f172a' },
+        { label: 'Loading', w: 76, bg: '#0f172a' },
+        { label: 'Completed', w: 78, bg: '#0f172a' },
+        { label: 'To SAP', w: 76, bg: '#1e3a8a' },
+        { label: 'SAP Recv', w: 76, bg: '#1e3a8a' },
+        { label: 'SAP Analyst', w: 110, bg: '#1e3a8a' },
+        { label: 'Recorder (Manual DR)', w: 115, bg: '#5b21b6' },
+        { label: 'D.O.s', w: 48, bg: '#0e7490' },
+        { label: 'Products', w: 58, bg: '#047857' },
+        { label: 'SAP Start', w: 76, bg: '#1e3a8a' },
+        { label: 'SAP End', w: 76, bg: '#1e3a8a' },
+        { label: 'To WH', w: 76, bg: '#1e3a8a' },
+        { label: 'Departed', w: 76, bg: '#0f172a' },
+        { label: 'Status', w: 76, bg: '#0f172a' },
+        { label: 'Remarks', w: 165, bg: '#334155' }
     ];
 
-    const colWidths = [
-        10, 12, 16, 20, 18, 20, 14, 18, 16, 16,
-        12, 12, 12, 12, 10, 12, 14, 18, 18,
-        18, 20, 12, 12, 24, 16, 14, 12, 22
-    ];
+    const colGroupHtml = cols.map(c => `<col style="width:${c.w}px;">`).join('');
+    const thHtml = cols.map(c =>
+        `<th style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:10pt;padding:6px 5px;border:1px solid #cbd5e1;text-align:center;white-space:nowrap;">${c.label}</th>`
+    ).join('');
 
-    // ── Data rows ──
-    const dataRows = reportTrucks.map(t => [
-        t.queue,
-        t.date,
-        t.truck_number,
-        t.driver_name,
-        t.warehouse_recorder || '',
-        t.company || '',
-        t.contact || '',
-        t.load_type,
-        t.destination,
-        t.reference || '',
-        t.priority,
-        t.loading_door ? `Door ${t.loading_door}` : '',
-        t.arrival_time || '',
-        t.called_time || '',
-        t.call_count ? `${t.call_count}x` : '1x',
-        t.loading_time || '',
-        t.completed_time || '',
-        t.doc_transfer_to_sap || '',
-        t.doc_received_from_warehouse || '',
-        t.sap_analyst || '',
-        t.sap_manual_dr_recorder || '',
-        t.sap_doc_start || '',
-        t.sap_doc_end || '',
-        t.remarks || '',
-        t.doc_transfer_to_warehouse || '',
-        t.departed_time || '',
-        t.status,
-        t.cancellation_reason || ''
-    ]);
+    const rowsHtml = reportTrucks.map((t, idx) => {
+        const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+        let statusStyle = 'font-weight:bold;text-align:center;';
+        if (t.status === 'Departed') statusStyle += 'background:#dcfce7;color:#166534;';
+        else if (t.status === 'Completed') statusStyle += 'background:#dbeafe;color:#1e40af;';
+        else if (t.status === 'Cancelled') statusStyle += 'background:#fee2e2;color:#991b1b;';
 
-    // ── Build sheet array: 3 header rows + column header + data ──
-    const sheetData = [
-        // Row 1: Company Name
-        ['MAY HARVEST CORPORATION', ...Array(headers.length - 1).fill('')],
-        // Row 2: System Name
-        ['Dispatch Queuing System — Official Report', ...Array(headers.length - 1).fill('')],
-        // Row 3: Generated info
-        [`Generated: ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}   |   Filter: ${currentFilterDesc.replace(/_/g,' ')}`, ...Array(headers.length - 1).fill('')],
-        // Row 4: Blank spacer
-        Array(headers.length).fill(''),
-        // Row 5: Column headers
-        headers,
-        // Rows 6+: Data
-        ...dataRows
-    ];
+        const cells = [
+            `<b>${escapeHtml(t.queue)}</b>`,
+            escapeHtml(t.date || ''),
+            `<b>${escapeHtml(t.truck_number || '')}</b>`,
+            escapeHtml(t.driver_name || ''),
+            `<span style="color:#0369a1;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
+            escapeHtml(t.company || ''),
+            escapeHtml(t.load_type || ''),
+            escapeHtml(t.destination || ''),
+            escapeHtml(t.priority || ''),
+            t.loading_door ? `D${escapeHtml(t.loading_door)}` : '',
+            escapeHtml(t.arrival_time || ''),
+            escapeHtml(t.called_time || ''),
+            escapeHtml(t.loading_time || ''),
+            escapeHtml(t.completed_time || ''),
+            escapeHtml(t.doc_transfer_to_sap || ''),
+            escapeHtml(t.doc_received_from_warehouse || ''),
+            escapeHtml(t.sap_analyst || ''),
+            `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
+            t.sap_do_count ? String(t.sap_do_count) : '',
+            t.sap_product_count ? String(t.sap_product_count) : '',
+            escapeHtml(t.sap_doc_start || ''),
+            escapeHtml(t.sap_doc_end || ''),
+            escapeHtml(t.doc_transfer_to_warehouse || ''),
+            escapeHtml(t.departed_time || ''),
+            escapeHtml(t.status || ''),
+            escapeHtml(t.remarks || (t.cancellation_reason ? `Cancelled: ${t.cancellation_reason}` : ''))
+        ];
 
-    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+        return `<tr>${cells.map((val, cIdx) => {
+            const extra = cIdx === 24 ? statusStyle : (cIdx === 0 || cIdx === 9 || cIdx === 18 || cIdx === 19 ? 'text-align:center;' : '');
+            return `<td style="background:${bg};color:#0f172a;font-size:9.5pt;padding:5px 5px;border:1px solid #e2e8f0;vertical-align:middle;${extra}">${val}</td>`;
+        }).join('')}</tr>`;
+    }).join('');
 
-    // ── Column widths ──
-    ws['!cols'] = colWidths.map(w => ({ wch: w }));
+    const logoHtml = logoDataUrl
+        ? `<img src="${logoDataUrl}" width="46" height="46" style="vertical-align:middle;" alt="MHC Logo" />`
+        : '';
 
-    // ── Merge cells for company header rows ──
-    const lastColIdx = headers.length - 1;
-    ws['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: lastColIdx } }, // Row 1
-        { s: { r: 1, c: 0 }, e: { r: 1, c: lastColIdx } }, // Row 2
-        { s: { r: 2, c: 0 }, e: { r: 2, c: lastColIdx } }, // Row 3
-    ];
+    const htmlDoc = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="UTF-8">
+<style>
+  body { font-family: Calibri, Arial, sans-serif; }
+  table { border-collapse: collapse; }
+</style>
+</head>
+<body>
+  <table>
+    <colgroup>${colGroupHtml}</colgroup>
+    <tr>
+      <td colspan="2" rowspan="3" style="background:#0f172a;text-align:center;vertical-align:middle;padding:6px;border:1px solid #0f172a;">${logoHtml}</td>
+      <td colspan="${cols.length - 2}" style="background:#0f172a;color:#ffffff;font-size:15pt;font-weight:bold;padding:6px 10px;border:1px solid #0f172a;">MAY HARVEST CORPORATION</td>
+    </tr>
+    <tr>
+      <td colspan="${cols.length - 2}" style="background:#1e3a8a;color:#e0f2fe;font-size:10.5pt;font-weight:bold;padding:4px 10px;border:1px solid #1e3a8a;">Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
+    </tr>
+    <tr>
+      <td colspan="${cols.length - 2}" style="background:#f1f5f9;color:#334155;font-size:9.5pt;padding:4px 10px;border:1px solid #cbd5e1;">Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
+    </tr>
+    <tr><td colspan="${cols.length}" style="height:6px;"></td></tr>
+    <tr>${thHtml}</tr>
+    ${rowsHtml}
+  </table>
+</body>
+</html>`;
 
-    // ── Cell styles ──
-    const styleCompanyName = {
-        font: { name: 'Calibri', sz: 18, bold: true, color: { rgb: '1A5276' } },
-        alignment: { horizontal: 'center', vertical: 'center' },
-        fill: { fgColor: { rgb: 'D6EAF8' }, patternType: 'solid' }
-    };
-    const styleSubtitle = {
-        font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: '2C3E50' } },
-        alignment: { horizontal: 'center', vertical: 'center' },
-        fill: { fgColor: { rgb: 'EAF2FB' }, patternType: 'solid' }
-    };
-    const styleMeta = {
-        font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: '7F8C8D' } },
-        alignment: { horizontal: 'center', vertical: 'center' },
-        fill: { fgColor: { rgb: 'F4F6F7' }, patternType: 'solid' }
-    };
-    const styleHeaderCol = {
-        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
-        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
-        fill: { fgColor: { rgb: '1A5276' }, patternType: 'solid' },
-        border: {
-            top:    { style: 'thin', color: { rgb: '154360' } },
-            bottom: { style: 'thin', color: { rgb: '154360' } },
-            left:   { style: 'thin', color: { rgb: '154360' } },
-            right:  { style: 'thin', color: { rgb: '154360' } }
-        }
-    };
-    const styleDataEven = {
-        font: { name: 'Calibri', sz: 10 },
-        alignment: { vertical: 'center', wrapText: false },
-        border: {
-            top:    { style: 'hair', color: { rgb: 'D5D8DC' } },
-            bottom: { style: 'hair', color: { rgb: 'D5D8DC' } },
-            left:   { style: 'hair', color: { rgb: 'D5D8DC' } },
-            right:  { style: 'hair', color: { rgb: 'D5D8DC' } }
-        }
-    };
-    const styleDataOdd = {
-        ...styleDataEven,
-        fill: { fgColor: { rgb: 'EBF5FB' }, patternType: 'solid' }
-    };
-    const styleStatusDepart = { font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '155724' } }, fill: { fgColor: { rgb: 'D4EDDA' }, patternType: 'solid' }, alignment: { horizontal: 'center', vertical: 'center' } };
-    const styleStatusComplete = { font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '0C4A6E' } }, fill: { fgColor: { rgb: 'DBEAFE' }, patternType: 'solid' }, alignment: { horizontal: 'center', vertical: 'center' } };
-    const styleStatusCancel = { font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '7F1D1D' } }, fill: { fgColor: { rgb: 'FEE2E2' }, patternType: 'solid' }, alignment: { horizontal: 'center', vertical: 'center' } };
-
-    // Helper to get cell address
-    function cellAddr(r, c) {
-        return XLSX.utils.encode_cell({ r, c });
-    }
-
-    // Apply company header styles
-    ws[cellAddr(0, 0)] = { ...(ws[cellAddr(0, 0)] || {}), s: styleCompanyName };
-    ws[cellAddr(1, 0)] = { ...(ws[cellAddr(1, 0)] || {}), s: styleSubtitle };
-    ws[cellAddr(2, 0)] = { ...(ws[cellAddr(2, 0)] || {}), s: styleMeta };
-
-    // Row heights
-    ws['!rows'] = [
-        { hpt: 32 }, // Row 1: Company name
-        { hpt: 20 }, // Row 2: System subtitle
-        { hpt: 16 }, // Row 3: Meta/date
-        { hpt: 6  }, // Row 4: Spacer
-        { hpt: 28 }, // Row 5: Column headers
-    ];
-
-    // Apply column header styles (row index 4)
-    headers.forEach((_, c) => {
-        const addr = cellAddr(4, c);
-        if (ws[addr]) ws[addr].s = styleHeaderCol;
-    });
-
-    // Apply alternating row styles + status coloring (data starts at row index 5)
-    dataRows.forEach((row, rowIdx) => {
-        const excelRow = 5 + rowIdx;
-        const baseStyle = rowIdx % 2 === 0 ? styleDataEven : styleDataOdd;
-        row.forEach((_, c) => {
-            const addr = cellAddr(excelRow, c);
-            if (!ws[addr]) ws[addr] = { v: '', t: 's' };
-            // Status column = index 25
-            if (c === 25) {
-                const status = row[25];
-                if (status === 'Departed') ws[addr].s = styleStatusDepart;
-                else if (status === 'Completed') ws[addr].s = styleStatusComplete;
-                else if (status === 'Cancelled') ws[addr].s = styleStatusCancel;
-                else ws[addr].s = { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } };
-            } else {
-                ws[addr].s = baseStyle;
-            }
-        });
-    });
-
-    XLSX.utils.book_append_sheet(wb, ws, 'Dispatch Report');
-
-    const filename = `MHC_Dispatch_Report_${currentFilterDesc.replace(/ /g,'_')}.xlsx`;
-    XLSX.writeFile(wb, filename);
+    const blob = new Blob(['\uFEFF' + htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `MHC_Official_Dispatch_Report_${currentFilterDesc.replace(/ /g, '_')}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
 }
 
-// Export to CSV (kept as fallback)
+// Export to Clean CSV with May Harvest Corporation Header (0 extra bandwidth)
 function exportCSV() {
     if (reportTrucks.length === 0) {
         alert('No records available to export.');
         return;
     }
 
+    const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
+    const filterLabel = currentFilterDesc.replace(/_/g, ' ');
+
     const headers = [
-        "Queue Number", "Date", "Truck / Plate Number", "Driver Name",
-        "Warehouse Recorder", "Company / Hauler", "Contact Number",
-        "Product / Load", "Destination", "Reference / FO / SO",
-        "Priority Category", "Loading Door", "Arrival Time", "Called Time",
-        "Times Called", "Loading Time", "Completed Time",
-        "Doc Transfer to SAP", "Doc Received from Warehouse",
-        "SAP Analyst / OTC", "Recorder (Manual DR)", "SAP Doc Start", "SAP Doc End",
-        "Remarks", "Doc Transfer to Warehouse", "Departed Time",
-        "Current Status", "Cancellation Reason"
+        "Queue", "Date", "Plate #", "Driver",
+        "WH Recorder", "Hauler", "Contact",
+        "Load", "Destination", "Ref / FO / SO",
+        "Priority", "Door", "Arrival", "Called",
+        "Calls", "Loading", "Completed",
+        "To SAP", "SAP Recv",
+        "SAP Analyst", "Recorder (Manual DR)", "D.O.s", "Products",
+        "SAP Start", "SAP End", "Remarks",
+        "To WH", "Departed", "Status", "Cancel Reason"
     ];
 
     const rows = reportTrucks.map(t => [
         t.queue, t.date, t.truck_number, t.driver_name,
         t.warehouse_recorder || '', t.company || '', t.contact || '',
         t.load_type, t.destination, t.reference || '',
-        t.priority, t.loading_door ? `Door ${t.loading_door}` : '',
+        t.priority, t.loading_door ? `D${t.loading_door}` : '',
         t.arrival_time || '', t.called_time || '',
         t.call_count ? `${t.call_count}x` : '1x',
         t.loading_time || '', t.completed_time || '',
         t.doc_transfer_to_sap || '', t.doc_received_from_warehouse || '',
-        t.sap_analyst || '', t.sap_manual_dr_recorder || '', t.sap_doc_start || '', t.sap_doc_end || '',
+        t.sap_analyst || '', t.sap_manual_dr_recorder || '',
+        t.sap_do_count || '', t.sap_product_count || '',
+        t.sap_doc_start || '', t.sap_doc_end || '',
         t.remarks || '', t.doc_transfer_to_warehouse || '',
         t.departed_time || '', t.status, t.cancellation_reason || ''
     ]);
 
     const escapeCsv = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+    const metaRows = [
+        ['MAY HARVEST CORPORATION'],
+        ['DISPATCH QUEUING SYSTEM - OFFICIAL REPORT'],
+        [`Filter: ${filterLabel} | Generated: ${generatedStr} PHT | Total Records: ${reportTrucks.length}`],
+        []
+    ];
     const csvContent = [
+        ...metaRows.map(r => r.map(escapeCsv).join(',')),
         headers.map(escapeCsv).join(','),
         ...rows.map(r => r.map(escapeCsv).join(','))
     ].join('\r\n');
@@ -420,7 +395,7 @@ function exportCSV() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `MHC_Dispatch_Report_${currentFilterDesc}.csv`;
+    link.download = `MHC_Official_Dispatch_Report_${currentFilterDesc}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
