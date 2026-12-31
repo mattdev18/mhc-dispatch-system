@@ -810,6 +810,23 @@ function departTruck(id) {
     }
 
     pendingDepartTruckId = id;
+    const isAdminOverride = !!(user && user.role === 'admin' && !truck.doc_runner_received);
+    const overrideBox = document.getElementById('departOverrideReasonBox');
+    const chk1 = document.getElementById('departOverrideChk1');
+    const chk2 = document.getElementById('departOverrideChk2');
+    const noteEl = document.getElementById('departOverrideNote');
+    const confirmBtn = document.getElementById('btnConfirmDepart');
+
+    if (chk1) chk1.checked = false;
+    if (chk2) chk2.checked = false;
+    if (noteEl) noteEl.value = '';
+    if (overrideBox) {
+        overrideBox.style.display = isAdminOverride ? 'block' : 'none';
+        overrideBox.dataset.active = isAdminOverride ? '1' : '0';
+    }
+    if (confirmBtn) {
+        confirmBtn.disabled = isAdminOverride;
+    }
 
     const details = document.getElementById('departTruckDetails');
     if (details) {
@@ -824,6 +841,17 @@ function departTruck(id) {
     document.getElementById('departModal').classList.add('show');
 }
 
+function updateDepartOverrideBtnState() {
+    const overrideBox = document.getElementById('departOverrideReasonBox');
+    const confirmBtn = document.getElementById('btnConfirmDepart');
+    if (!overrideBox || overrideBox.dataset.active !== '1' || !confirmBtn) return;
+    const chk1 = document.getElementById('departOverrideChk1');
+    const chk2 = document.getElementById('departOverrideChk2');
+    const note = (document.getElementById('departOverrideNote')?.value || '').trim();
+    const hasReason = !!(chk1 && chk1.checked) || !!(chk2 && chk2.checked) || note.length >= 3;
+    confirmBtn.disabled = !hasReason;
+}
+
 function closeDepartModal() {
     pendingDepartTruckId = null;
     const modal = document.getElementById('departModal');
@@ -833,10 +861,33 @@ function closeDepartModal() {
 async function executeDepartTruck() {
     if (!pendingDepartTruckId) return;
     const id = pendingDepartTruckId;
+    const overrideBox = document.getElementById('departOverrideReasonBox');
+    let overrideReason = '';
+    if (overrideBox && overrideBox.dataset.active === '1') {
+        const parts = [];
+        const chk1 = document.getElementById('departOverrideChk1');
+        const chk2 = document.getElementById('departOverrideChk2');
+        const note = (document.getElementById('departOverrideNote')?.value || '').trim();
+        if (chk1 && chk1.checked) parts.push('Warehouse runner did not log receipt in system');
+        if (chk2 && chk2.checked) parts.push('Truck already physically departed plant');
+        if (note) parts.push(note);
+        overrideReason = parts.join(' | ');
+        if (!overrideReason) {
+            alert('Please select at least one override reason or enter a note.');
+            return;
+        }
+    }
     closeDepartModal();
 
     try {
-        const res = await fetch(`/api/trucks/${id}/depart`, { method: 'POST' });
+        const fetchOpts = overrideReason
+            ? {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ override_reason: overrideReason })
+            }
+            : { method: 'POST' };
+        const res = await fetch(`/api/trucks/${id}/depart`, fetchOpts);
         const data = await res.json();
         if (!data.success) alert(data.error);
         loadTodayData();

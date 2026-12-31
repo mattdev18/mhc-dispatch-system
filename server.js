@@ -1002,11 +1002,23 @@ app.post('/api/trucks/:id/depart', requirePermission('trucks:depart'), async (re
         const now = new Date();
         const departedTime = getTimeString();
         const departedTimestamp = now.toISOString();
+        const overrideReason = String((req.body && req.body.override_reason) || '').trim();
 
-        await run(
-            `UPDATE trucks SET status = 'Departed', departed_time = ?, departed_timestamp = ? WHERE id = ?`,
-            [departedTime, departedTimestamp, id]
-        );
+        if (overrideReason) {
+            const existingRemarks = String(truck.remarks || '').trim();
+            const combinedRemarks = existingRemarks
+                ? `${existingRemarks} | Depart Override: ${overrideReason}`
+                : `Depart Override: ${overrideReason}`;
+            await run(
+                `UPDATE trucks SET status = 'Departed', departed_time = ?, departed_timestamp = ?, remarks = ? WHERE id = ?`,
+                [departedTime, departedTimestamp, combinedRemarks, id]
+            );
+        } else {
+            await run(
+                `UPDATE trucks SET status = 'Departed', departed_time = ?, departed_timestamp = ? WHERE id = ?`,
+                [departedTime, departedTimestamp, id]
+            );
+        }
 
         const updatedTruck = await get(`SELECT * FROM trucks WHERE id = ?`, [id]);
         io.emit('truck_status_changed', updatedTruck);
