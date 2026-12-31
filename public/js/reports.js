@@ -220,66 +220,70 @@ function exportExcel() {
     const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
-    // 14 compact columns (~1,180px total) — fits cleanly on 1 monitor screen without left/right scrolling
+    // Exact 24 requested columns with concise widths & 1-page-wide fit-to-page Excel setting
     const cols = [
-        { label: 'Queue', w: 52, bg: '#166534' },
+        { label: 'Queue Number', w: 58, bg: '#166534' },
         { label: 'Date', w: 72, bg: '#166534' },
-        { label: 'Plate #', w: 86, bg: '#166534' },
-        { label: 'Driver', w: 98, bg: '#166534' },
-        { label: 'WH Recorder', w: 86, bg: '#0369a1' },
-        { label: 'Destination', w: 88, bg: '#166534' },
-        { label: 'Priority', w: 68, bg: '#166534' },
-        { label: 'Arrival', w: 68, bg: '#0f172a' },
-        { label: 'SAP Analyst', w: 95, bg: '#1e3a8a' },
-        { label: 'Manual DR', w: 86, bg: '#5b21b6' },
-        { label: 'D.O./Prod', w: 64, bg: '#0e7490' },
-        { label: 'SAP Start – End', w: 118, bg: '#1e3a8a' },
-        { label: 'Departed', w: 68, bg: '#0f172a' },
-        { label: 'Status / Remarks', w: 135, bg: '#0f172a' }
+        { label: 'Truck / Plate Number', w: 92, bg: '#166534' },
+        { label: 'Driver Name', w: 105, bg: '#166534' },
+        { label: 'Warehouse Recorder', w: 92, bg: '#0369a1' },
+        { label: 'Company / Hauler', w: 105, bg: '#166534' },
+        { label: 'Contact Number', w: 86, bg: '#166534' },
+        { label: 'Product / Load', w: 88, bg: '#166534' },
+        { label: 'Destination', w: 92, bg: '#166534' },
+        { label: 'Reference / FO / SO', w: 88, bg: '#166534' },
+        { label: 'Priority Category', w: 76, bg: '#166534' },
+        { label: 'Loading Door', w: 58, bg: '#166534' },
+        { label: 'Arrival Time', w: 74, bg: '#0f172a' },
+        { label: 'Called Time', w: 74, bg: '#0f172a' },
+        { label: 'Times Called', w: 54, bg: '#0f172a' },
+        { label: 'Loading Time', w: 74, bg: '#0f172a' },
+        { label: 'Completed Time', w: 76, bg: '#0f172a' },
+        { label: 'Doc Transfer to SAP', w: 76, bg: '#1e3a8a' },
+        { label: 'Doc Received from Warehouse', w: 82, bg: '#1e3a8a' },
+        { label: 'SAP Analyst / OTC', w: 100, bg: '#1e3a8a' },
+        { label: 'Recorder (Manual DR)', w: 98, bg: '#5b21b6' },
+        { label: 'SAP Doc Start', w: 74, bg: '#1e3a8a' },
+        { label: 'SAP Doc End', w: 74, bg: '#1e3a8a' },
+        { label: 'Remarks', w: 145, bg: '#334155' }
     ];
 
     const colGroupHtml = cols.map(c => `<col style="width:${c.w}px;">`).join('');
     const thHtml = cols.map(c =>
-        `<th style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:9pt;padding:5px 4px;border:1px solid #cbd5e1;text-align:center;white-space:nowrap;">${c.label}</th>`
+        `<th style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:8.5pt;padding:5px 4px;border:1px solid #cbd5e1;text-align:center;word-wrap:break-word;">${c.label}</th>`
     ).join('');
-
-    const shortTime = (s) => String(s || '').replace(/:(\d{2})\s*(AM|PM)/i, ' $2').trim();
 
     const rowsHtml = reportTrucks.map((t, idx) => {
         const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-        let statusBadgeColor = '#334155';
-        if (t.status === 'Departed') statusBadgeColor = '#166534';
-        else if (t.status === 'Completed') statusBadgeColor = '#1e40af';
-        else if (t.status === 'Cancelled') statusBadgeColor = '#991b1b';
-
-        const doProd = (t.sap_do_count || t.sap_product_count)
-            ? `${t.sap_do_count || '-'} / ${t.sap_product_count || '-'}`
-            : '';
-        const sapWindow = (t.sap_doc_start || t.sap_doc_end)
-            ? `${shortTime(t.sap_doc_start) || '—'} – ${shortTime(t.sap_doc_end) || '—'}`
-            : '';
-        const noteText = t.remarks || (t.cancellation_reason ? `Cancelled: ${t.cancellation_reason}` : '');
-        const statusRemarksHtml = `<b style="color:${statusBadgeColor};">${escapeHtml(t.status || '')}</b>${noteText ? `<br/><span style="color:#475569;font-size:8pt;">${escapeHtml(noteText)}</span>` : ''}`;
-
         const cells = [
-            `<b>${escapeHtml(t.queue)}</b>`,
+            `<b>${escapeHtml(t.queue || '')}</b>`,
             escapeHtml(t.date || ''),
             `<b>${escapeHtml(t.truck_number || '')}</b>`,
             escapeHtml(t.driver_name || ''),
             `<span style="color:#0369a1;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
+            escapeHtml(t.company || ''),
+            escapeHtml(t.contact || ''),
+            escapeHtml(t.load_type || ''),
             escapeHtml(t.destination || ''),
+            escapeHtml(t.reference || ''),
             escapeHtml(t.priority || ''),
-            escapeHtml(shortTime(t.arrival_time)),
+            t.loading_door ? `Door ${escapeHtml(t.loading_door)}` : '',
+            escapeHtml(t.arrival_time || ''),
+            escapeHtml(t.called_time || ''),
+            t.call_count ? `${t.call_count}x` : '1x',
+            escapeHtml(t.loading_time || ''),
+            escapeHtml(t.completed_time || ''),
+            escapeHtml(t.doc_transfer_to_sap || ''),
+            escapeHtml(t.doc_received_from_warehouse || ''),
             escapeHtml(t.sap_analyst || ''),
             `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
-            escapeHtml(doProd),
-            escapeHtml(sapWindow),
-            escapeHtml(shortTime(t.departed_time)),
-            statusRemarksHtml
+            escapeHtml(t.sap_doc_start || ''),
+            escapeHtml(t.sap_doc_end || ''),
+            escapeHtml(t.remarks || '')
         ];
 
         return `<tr>${cells.map((val, cIdx) => {
-            const centerCols = [0, 1, 6, 7, 10, 11, 12];
+            const centerCols = [0, 1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22];
             const align = centerCols.includes(cIdx) ? 'text-align:center;' : '';
             return `<td style="background:${bg};color:#0f172a;font-size:8.5pt;padding:4px 4px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
         }).join('')}</tr>`;
@@ -296,7 +300,7 @@ function exportExcel() {
 <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>MHC Dispatch Report</x:Name><x:WorksheetOptions><x:FitToPage/><x:Print><x:FitWidth>1</x:FitWidth><x:FitHeight>0</x:FitHeight></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
 <style>
   body { font-family: Calibri, Arial, sans-serif; margin: 0; }
-  table { border-collapse: collapse; table-layout: fixed; width: 1184px; }
+  table { border-collapse: collapse; }
 </style>
 </head>
 <body>
