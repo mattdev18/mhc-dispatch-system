@@ -161,6 +161,11 @@ function renderReportTable(trucks) {
             ? `<br><small style="color: #ef4444; font-size: 10px; display: block; margin-top: 2px;">Reason: ${escapeHtml(t.cancellation_reason)}</small>`
             : '';
 
+        const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
+        const sapDurStyle = sapDurInfo.text
+            ? `color:${sapDurInfo.color};font-weight:800;${sapDurInfo.bg ? `background:${sapDurInfo.bg};` : ''}`
+            : 'color:#94a3b8;font-weight:600;';
+
         return `
             <tr>
                 <td><strong>${escapeHtml(t.queue)}</strong></td>
@@ -183,7 +188,7 @@ function renderReportTable(trucks) {
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_start || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_end || '—')}</td>
-                <td style="color:#047857;font-weight:800;">${escapeHtml(calcSapDurationText(t.sap_doc_start, t.sap_doc_end) || '—')}</td>
+                <td style="${sapDurStyle}">${escapeHtml(sapDurInfo.text || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.remarks || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_warehouse || '—')}</td>
                 <td>${escapeHtml(t.departed_time || '—')}</td>
@@ -306,7 +311,7 @@ function exportExcel() {
 
     const rowsHtml = reportTrucks.map((t, idx) => {
         const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-        const sapDur = calcSapDurationText(t.sap_doc_start, t.sap_doc_end);
+        const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
         const cells = [
             `<b>${escapeHtml(t.queue || '')}</b>`,
             escapeHtml(t.date || ''),
@@ -331,14 +336,15 @@ function exportExcel() {
             escapeHtml(t.sap_analyst || ''),
             escapeHtml(t.sap_doc_start || ''),
             escapeHtml(t.sap_doc_end || ''),
-            `<span style="color:#047857;font-weight:bold;">${escapeHtml(sapDur)}</span>`,
+            `<span style="color:${sapDurInfo.color};font-weight:bold;">${escapeHtml(sapDurInfo.text)}</span>`,
             escapeHtml(t.remarks || '')
         ];
 
         return `<tr>${cells.map((val, cIdx) => {
             const centerCols = [0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23];
             const align = centerCols.includes(cIdx) ? 'text-align:center;' : 'text-align:left;';
-            return `<td style="background:${bg};color:#0f172a;font-size:8.5pt;padding:4px 5px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
+            const cellBg = (cIdx === 23 && sapDurInfo.bg) ? sapDurInfo.bg : bg;
+            return `<td style="background:${cellBg};color:#0f172a;font-size:8.5pt;padding:4px 5px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
         }).join('')}</tr>`;
     }).join('');
 
@@ -504,8 +510,8 @@ function exportCSV() {
     URL.revokeObjectURL(url);
 }
 
-function calcSapDurationText(startStr, endStr) {
-    if (!startStr || !endStr) return '';
+function calcSapDurationInfo(startStr, endStr) {
+    if (!startStr || !endStr) return { text: '', mins: null, color: '#047857', bg: '' };
     const parseMins = (s) => {
         const m = String(s).trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
         if (!m) return null;
@@ -519,23 +525,48 @@ function calcSapDurationText(startStr, endStr) {
     };
     const s = parseMins(startStr);
     const e = parseMins(endStr);
-    if (s === null || e === null) return '';
+    if (s === null || e === null) return { text: '', mins: null, color: '#047857', bg: '' };
     let diff = e - s;
     if (diff < 0) diff += 1440;
-    if (diff >= 1440) return '';
+    if (diff >= 1440) return { text: '', mins: null, color: '#047857', bg: '' };
+
+    // 3-tier audit color coding:
+    // < 1 min: Purple (instant/back-to-back click flag)
+    // >= 60 mins (1 hr+): Red (exceeded 1 hour / delayed or forgot Document End)
+    // 1 - 59.9 mins: Green (normal processing window)
+    let color = '#047857';
+    let bg = '';
+    if (diff < 1) {
+        color = '#7c3aed';
+        bg = '#f5f3ff';
+    } else if (diff >= 60) {
+        color = '#dc2626';
+        bg = '#fef2f2';
+    }
+
+    let text = '';
     if (diff < 60) {
-        return `${diff.toFixed(1)} mins`;
+        text = `${diff.toFixed(1)} mins`;
+    } else {
+        let hrs = Math.floor(diff / 60);
+        let remMins = Math.round(diff % 60);
+        if (remMins === 60) {
+            hrs += 1;
+            remMins = 0;
+        }
+        const hrLabel = hrs === 1 ? 'hr' : 'hrs';
+        if (remMins === 0) {
+            text = `${hrs} ${hrLabel}`;
+        } else {
+            const minLabel = remMins === 1 ? 'min' : 'mins';
+            text = `${hrs} ${hrLabel} ${remMins} ${minLabel}`;
+        }
     }
-    let hrs = Math.floor(diff / 60);
-    let remMins = Math.round(diff % 60);
-    if (remMins === 60) {
-        hrs += 1;
-        remMins = 0;
-    }
-    const hrLabel = hrs === 1 ? 'hr' : 'hrs';
-    if (remMins === 0) return `${hrs} ${hrLabel}`;
-    const minLabel = remMins === 1 ? 'min' : 'mins';
-    return `${hrs} ${hrLabel} ${remMins} ${minLabel}`;
+    return { text, mins: diff, color, bg };
+}
+
+function calcSapDurationText(startStr, endStr) {
+    return calcSapDurationInfo(startStr, endStr).text;
 }
 
 function escapeHtml(str) {
