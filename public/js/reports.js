@@ -208,7 +208,7 @@ function getCachedMhcLogoDataUrl() {
     }
 }
 
-// ── Export to Branded Official Excel Report (.xls) with MHC Logo & Concise Widths ──
+// ── Export to Compact Branded Official Report (.xls) with MHC Logo & Zero Horizontal Scroll ──
 // 100% client-side in browser — 0 extra Render/Supabase bandwidth
 function exportExcel() {
     if (reportTrucks.length === 0) {
@@ -220,46 +220,46 @@ function exportExcel() {
     const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
+    // 14 compact columns (~1,180px total) — fits cleanly on 1 monitor screen without left/right scrolling
     const cols = [
-        { label: 'Queue', w: 58, bg: '#166534' },
-        { label: 'Date', w: 78, bg: '#166534' },
-        { label: 'Plate #', w: 96, bg: '#166534' },
-        { label: 'Driver', w: 120, bg: '#166534' },
-        { label: 'WH Recorder', w: 100, bg: '#0369a1' },
-        { label: 'Hauler', w: 115, bg: '#166534' },
-        { label: 'Load', w: 95, bg: '#166534' },
-        { label: 'Destination', w: 100, bg: '#166534' },
-        { label: 'Priority', w: 78, bg: '#166534' },
-        { label: 'Door', w: 54, bg: '#166534' },
-        { label: 'Arrival', w: 76, bg: '#0f172a' },
-        { label: 'Called', w: 76, bg: '#0f172a' },
-        { label: 'Loading', w: 76, bg: '#0f172a' },
-        { label: 'Completed', w: 78, bg: '#0f172a' },
-        { label: 'To SAP', w: 76, bg: '#1e3a8a' },
-        { label: 'SAP Recv', w: 76, bg: '#1e3a8a' },
-        { label: 'SAP Analyst', w: 110, bg: '#1e3a8a' },
-        { label: 'Recorder (Manual DR)', w: 115, bg: '#5b21b6' },
-        { label: 'D.O.s', w: 48, bg: '#0e7490' },
-        { label: 'Products', w: 58, bg: '#047857' },
-        { label: 'SAP Start', w: 76, bg: '#1e3a8a' },
-        { label: 'SAP End', w: 76, bg: '#1e3a8a' },
-        { label: 'To WH', w: 76, bg: '#1e3a8a' },
-        { label: 'Departed', w: 76, bg: '#0f172a' },
-        { label: 'Status', w: 76, bg: '#0f172a' },
-        { label: 'Remarks', w: 165, bg: '#334155' }
+        { label: 'Queue', w: 52, bg: '#166534' },
+        { label: 'Date', w: 72, bg: '#166534' },
+        { label: 'Plate #', w: 86, bg: '#166534' },
+        { label: 'Driver', w: 98, bg: '#166534' },
+        { label: 'WH Recorder', w: 86, bg: '#0369a1' },
+        { label: 'Destination', w: 88, bg: '#166534' },
+        { label: 'Priority', w: 68, bg: '#166534' },
+        { label: 'Arrival', w: 68, bg: '#0f172a' },
+        { label: 'SAP Analyst', w: 95, bg: '#1e3a8a' },
+        { label: 'Manual DR', w: 86, bg: '#5b21b6' },
+        { label: 'D.O./Prod', w: 64, bg: '#0e7490' },
+        { label: 'SAP Start – End', w: 118, bg: '#1e3a8a' },
+        { label: 'Departed', w: 68, bg: '#0f172a' },
+        { label: 'Status / Remarks', w: 135, bg: '#0f172a' }
     ];
 
     const colGroupHtml = cols.map(c => `<col style="width:${c.w}px;">`).join('');
     const thHtml = cols.map(c =>
-        `<th style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:10pt;padding:6px 5px;border:1px solid #cbd5e1;text-align:center;white-space:nowrap;">${c.label}</th>`
+        `<th style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:9pt;padding:5px 4px;border:1px solid #cbd5e1;text-align:center;white-space:nowrap;">${c.label}</th>`
     ).join('');
+
+    const shortTime = (s) => String(s || '').replace(/:(\d{2})\s*(AM|PM)/i, ' $2').trim();
 
     const rowsHtml = reportTrucks.map((t, idx) => {
         const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-        let statusStyle = 'font-weight:bold;text-align:center;';
-        if (t.status === 'Departed') statusStyle += 'background:#dcfce7;color:#166534;';
-        else if (t.status === 'Completed') statusStyle += 'background:#dbeafe;color:#1e40af;';
-        else if (t.status === 'Cancelled') statusStyle += 'background:#fee2e2;color:#991b1b;';
+        let statusBadgeColor = '#334155';
+        if (t.status === 'Departed') statusBadgeColor = '#166534';
+        else if (t.status === 'Completed') statusBadgeColor = '#1e40af';
+        else if (t.status === 'Cancelled') statusBadgeColor = '#991b1b';
+
+        const doProd = (t.sap_do_count || t.sap_product_count)
+            ? `${t.sap_do_count || '-'} / ${t.sap_product_count || '-'}`
+            : '';
+        const sapWindow = (t.sap_doc_start || t.sap_doc_end)
+            ? `${shortTime(t.sap_doc_start) || '—'} – ${shortTime(t.sap_doc_end) || '—'}`
+            : '';
+        const noteText = t.remarks || (t.cancellation_reason ? `Cancelled: ${t.cancellation_reason}` : '');
+        const statusRemarksHtml = `<b style="color:${statusBadgeColor};">${escapeHtml(t.status || '')}</b>${noteText ? `<br/><span style="color:#475569;font-size:8pt;">${escapeHtml(noteText)}</span>` : ''}`;
 
         const cells = [
             `<b>${escapeHtml(t.queue)}</b>`,
@@ -267,62 +267,52 @@ function exportExcel() {
             `<b>${escapeHtml(t.truck_number || '')}</b>`,
             escapeHtml(t.driver_name || ''),
             `<span style="color:#0369a1;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
-            escapeHtml(t.company || ''),
-            escapeHtml(t.load_type || ''),
             escapeHtml(t.destination || ''),
             escapeHtml(t.priority || ''),
-            t.loading_door ? `D${escapeHtml(t.loading_door)}` : '',
-            escapeHtml(t.arrival_time || ''),
-            escapeHtml(t.called_time || ''),
-            escapeHtml(t.loading_time || ''),
-            escapeHtml(t.completed_time || ''),
-            escapeHtml(t.doc_transfer_to_sap || ''),
-            escapeHtml(t.doc_received_from_warehouse || ''),
+            escapeHtml(shortTime(t.arrival_time)),
             escapeHtml(t.sap_analyst || ''),
             `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
-            t.sap_do_count ? String(t.sap_do_count) : '',
-            t.sap_product_count ? String(t.sap_product_count) : '',
-            escapeHtml(t.sap_doc_start || ''),
-            escapeHtml(t.sap_doc_end || ''),
-            escapeHtml(t.doc_transfer_to_warehouse || ''),
-            escapeHtml(t.departed_time || ''),
-            escapeHtml(t.status || ''),
-            escapeHtml(t.remarks || (t.cancellation_reason ? `Cancelled: ${t.cancellation_reason}` : ''))
+            escapeHtml(doProd),
+            escapeHtml(sapWindow),
+            escapeHtml(shortTime(t.departed_time)),
+            statusRemarksHtml
         ];
 
         return `<tr>${cells.map((val, cIdx) => {
-            const extra = cIdx === 24 ? statusStyle : (cIdx === 0 || cIdx === 9 || cIdx === 18 || cIdx === 19 ? 'text-align:center;' : '');
-            return `<td style="background:${bg};color:#0f172a;font-size:9.5pt;padding:5px 5px;border:1px solid #e2e8f0;vertical-align:middle;${extra}">${val}</td>`;
+            const centerCols = [0, 1, 6, 7, 10, 11, 12];
+            const align = centerCols.includes(cIdx) ? 'text-align:center;' : '';
+            return `<td style="background:${bg};color:#0f172a;font-size:8.5pt;padding:4px 4px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
         }).join('')}</tr>`;
     }).join('');
 
     const logoHtml = logoDataUrl
-        ? `<img src="${logoDataUrl}" width="46" height="46" style="vertical-align:middle;" alt="MHC Logo" />`
+        ? `<img src="${logoDataUrl}" width="42" height="42" style="vertical-align:middle;" alt="MHC Logo" />`
         : '';
 
     const htmlDoc = `
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="UTF-8">
+<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>MHC Dispatch Report</x:Name><x:WorksheetOptions><x:FitToPage/><x:Print><x:FitWidth>1</x:FitWidth><x:FitHeight>0</x:FitHeight></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
 <style>
-  body { font-family: Calibri, Arial, sans-serif; }
-  table { border-collapse: collapse; }
+  body { font-family: Calibri, Arial, sans-serif; margin: 0; }
+  table { border-collapse: collapse; table-layout: fixed; width: 1184px; }
 </style>
 </head>
 <body>
   <table>
     <colgroup>${colGroupHtml}</colgroup>
     <tr>
-      <td colspan="2" rowspan="3" style="background:#0f172a;text-align:center;vertical-align:middle;padding:6px;border:1px solid #0f172a;">${logoHtml}</td>
-      <td colspan="${cols.length - 2}" style="background:#0f172a;color:#ffffff;font-size:15pt;font-weight:bold;padding:6px 10px;border:1px solid #0f172a;">MAY HARVEST CORPORATION</td>
+      <td colspan="2" rowspan="3" style="background:#0f172a;text-align:center;vertical-align:middle;padding:5px;border:1px solid #0f172a;">${logoHtml}</td>
+      <td colspan="${cols.length - 2}" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 10px;border:1px solid #0f172a;">MAY HARVEST CORPORATION</td>
     </tr>
     <tr>
-      <td colspan="${cols.length - 2}" style="background:#1e3a8a;color:#e0f2fe;font-size:10.5pt;font-weight:bold;padding:4px 10px;border:1px solid #1e3a8a;">Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
+      <td colspan="${cols.length - 2}" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 10px;border:1px solid #1e3a8a;">Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
     </tr>
     <tr>
-      <td colspan="${cols.length - 2}" style="background:#f1f5f9;color:#334155;font-size:9.5pt;padding:4px 10px;border:1px solid #cbd5e1;">Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
+      <td colspan="${cols.length - 2}" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 10px;border:1px solid #cbd5e1;">Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
     </tr>
-    <tr><td colspan="${cols.length}" style="height:6px;"></td></tr>
+    <tr><td colspan="${cols.length}" style="height:5px;"></td></tr>
     <tr>${thHtml}</tr>
     ${rowsHtml}
   </table>
