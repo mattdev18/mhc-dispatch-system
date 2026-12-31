@@ -143,7 +143,7 @@ function renderReportTable(trucks) {
     if (trucks.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="15" style="text-align: center; padding: 35px; color: #64748b;">
+                <td colspan="25" style="text-align: center; padding: 35px; color: #64748b;">
                     No records found for the selected period.
                 </td>
             </tr>
@@ -157,9 +157,9 @@ function renderReportTable(trucks) {
             ? `<span style="font-size: 11px; padding: 2px 6px; background: #dcfce7; color: #166534; font-weight: 700; border-radius: 4px;">Today</span>`
             : `<span style="font-size: 11px; padding: 2px 6px; background: #f1f5f9; color: #475569; font-weight: 600; border-radius: 4px;">${escapeHtml(t.date || '—')}</span>`;
 
-            const reasonHtml = (t.status === 'Cancelled' && t.cancellation_reason) 
-                ? `<br><small style="color: #ef4444; font-size: 10px; display: block; margin-top: 2px;">Reason: ${escapeHtml(t.cancellation_reason)}</small>`
-                : '';
+        const reasonHtml = (t.status === 'Cancelled' && t.cancellation_reason) 
+            ? `<br><small style="color: #ef4444; font-size: 10px; display: block; margin-top: 2px;">Reason: ${escapeHtml(t.cancellation_reason)}</small>`
+            : '';
 
         return `
             <tr>
@@ -168,6 +168,7 @@ function renderReportTable(trucks) {
                 <td style="font-weight: 700; color: #0f172a;">${escapeHtml(t.truck_number)}</td>
                 <td>${escapeHtml(t.driver_name)}</td>
                 <td style="color: #0369a1; font-weight: 700;">${escapeHtml(t.warehouse_recorder || '—')}</td>
+                <td style="color: #7c3aed; font-weight: 700;">${escapeHtml(t.sap_manual_dr_recorder || '—')}</td>
                 <td>${escapeHtml(t.company || '—')}</td>
                 <td>${escapeHtml(t.load_type)}</td>
                 <td>${escapeHtml(t.destination)}</td>
@@ -180,9 +181,9 @@ function renderReportTable(trucks) {
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_sap || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_received_from_warehouse || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
-                <td style="color:#7c3aed;font-weight:700;">${escapeHtml(t.sap_manual_dr_recorder || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_start || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_end || '—')}</td>
+                <td style="color:#047857;font-weight:800;">${escapeHtml(calcSapDurationText(t.sap_doc_start, t.sap_doc_end) || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.remarks || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_warehouse || '—')}</td>
                 <td>${escapeHtml(t.departed_time || '—')}</td>
@@ -241,13 +242,14 @@ function exportExcel() {
     const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
-    // Exact 24 requested columns with concise widths & 1-page-wide fit-to-page Excel setting
+    // 25 columns: WH Recorder & Recorder (Manual DR) side-by-side + SAP Duration (Mins) after SAP Doc End
     const cols = [
         { label: 'Queue Number', w: 58, bg: '#166534' },
         { label: 'Date', w: 72, bg: '#166534' },
         { label: 'Truck / Plate Number', w: 92, bg: '#166534' },
         { label: 'Driver Name', w: 105, bg: '#166534' },
         { label: 'Warehouse Recorder', w: 92, bg: '#0369a1' },
+        { label: 'Recorder (Manual DR)', w: 98, bg: '#5b21b6' },
         { label: 'Company / Hauler', w: 105, bg: '#166534' },
         { label: 'Contact Number', w: 86, bg: '#166534' },
         { label: 'Product / Load', w: 88, bg: '#166534' },
@@ -263,9 +265,9 @@ function exportExcel() {
         { label: 'Doc Transfer to SAP', w: 76, bg: '#1e3a8a' },
         { label: 'Doc Received from Warehouse', w: 82, bg: '#1e3a8a' },
         { label: 'SAP Analyst / OTC', w: 100, bg: '#1e3a8a' },
-        { label: 'Recorder (Manual DR)', w: 98, bg: '#5b21b6' },
         { label: 'SAP Doc Start', w: 74, bg: '#1e3a8a' },
         { label: 'SAP Doc End', w: 74, bg: '#1e3a8a' },
+        { label: 'SAP Duration (Mins)', w: 78, bg: '#047857' },
         { label: 'Remarks', w: 145, bg: '#334155' }
     ];
 
@@ -276,12 +278,14 @@ function exportExcel() {
 
     const rowsHtml = reportTrucks.map((t, idx) => {
         const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+        const sapDur = calcSapDurationText(t.sap_doc_start, t.sap_doc_end);
         const cells = [
             `<b>${escapeHtml(t.queue || '')}</b>`,
             escapeHtml(t.date || ''),
             `<b>${escapeHtml(t.truck_number || '')}</b>`,
             escapeHtml(t.driver_name || ''),
             `<span style="color:#0369a1;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
+            `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
             escapeHtml(t.company || ''),
             escapeHtml(t.contact || ''),
             escapeHtml(t.load_type || ''),
@@ -297,14 +301,14 @@ function exportExcel() {
             escapeHtml(t.doc_transfer_to_sap || ''),
             escapeHtml(t.doc_received_from_warehouse || ''),
             escapeHtml(t.sap_analyst || ''),
-            `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
             escapeHtml(t.sap_doc_start || ''),
             escapeHtml(t.sap_doc_end || ''),
+            `<span style="color:#047857;font-weight:bold;">${escapeHtml(sapDur)}</span>`,
             escapeHtml(t.remarks || '')
         ];
 
         return `<tr>${cells.map((val, cIdx) => {
-            const centerCols = [0, 1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22];
+            const centerCols = [0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23];
             const align = centerCols.includes(cIdx) ? 'text-align:center;' : '';
             return `<td style="background:${bg};color:#0f172a;font-size:8.5pt;padding:4px 4px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
         }).join('')}</tr>`;
@@ -393,31 +397,27 @@ function exportCSV() {
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
     const headers = [
-        "Queue", "Date", "Plate #", "Driver",
-        "WH Recorder", "Hauler", "Contact",
-        "Load", "Destination", "Ref / FO / SO",
-        "Priority", "Door", "Arrival", "Called",
-        "Calls", "Loading", "Completed",
-        "To SAP", "SAP Recv",
-        "SAP Analyst", "Recorder (Manual DR)", "D.O.s", "Products",
-        "SAP Start", "SAP End", "Remarks",
-        "To WH", "Departed", "Status", "Cancel Reason"
+        "Queue Number", "Date", "Truck / Plate Number", "Driver Name",
+        "Warehouse Recorder", "Recorder (Manual DR)", "Company / Hauler", "Contact Number",
+        "Product / Load", "Destination", "Reference / FO / SO",
+        "Priority Category", "Loading Door", "Arrival Time", "Called Time",
+        "Times Called", "Loading Time", "Completed Time",
+        "Doc Transfer to SAP", "Doc Received from Warehouse",
+        "SAP Analyst / OTC", "SAP Doc Start", "SAP Doc End", "SAP Duration (Mins)", "Remarks"
     ];
 
     const rows = reportTrucks.map(t => [
         t.queue, t.date, t.truck_number, t.driver_name,
-        t.warehouse_recorder || '', t.company || '', t.contact || '',
+        t.warehouse_recorder || '', t.sap_manual_dr_recorder || '', t.company || '', t.contact || '',
         t.load_type, t.destination, t.reference || '',
-        t.priority, t.loading_door ? `D${t.loading_door}` : '',
+        t.priority, t.loading_door ? `Door ${t.loading_door}` : '',
         t.arrival_time || '', t.called_time || '',
         t.call_count ? `${t.call_count}x` : '1x',
         t.loading_time || '', t.completed_time || '',
         t.doc_transfer_to_sap || '', t.doc_received_from_warehouse || '',
-        t.sap_analyst || '', t.sap_manual_dr_recorder || '',
-        t.sap_do_count || '', t.sap_product_count || '',
-        t.sap_doc_start || '', t.sap_doc_end || '',
-        t.remarks || '', t.doc_transfer_to_warehouse || '',
-        t.departed_time || '', t.status, t.cancellation_reason || ''
+        t.sap_analyst || '', t.sap_doc_start || '', t.sap_doc_end || '',
+        calcSapDurationText(t.sap_doc_start, t.sap_doc_end),
+        t.remarks || ''
     ]);
 
     const escapeCsv = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
@@ -442,6 +442,28 @@ function exportCSV() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+}
+
+function calcSapDurationText(startStr, endStr) {
+    if (!startStr || !endStr) return '';
+    const parseMins = (s) => {
+        const m = String(s).trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+        if (!m) return null;
+        let hh = parseInt(m[1], 10);
+        const mm = parseInt(m[2], 10);
+        const ss = m[3] ? parseInt(m[3], 10) : 0;
+        const ampm = m[4] ? m[4].toUpperCase() : null;
+        if (ampm === 'PM' && hh < 12) hh += 12;
+        if (ampm === 'AM' && hh === 12) hh = 0;
+        return hh * 60 + mm + ss / 60;
+    };
+    const s = parseMins(startStr);
+    const e = parseMins(endStr);
+    if (s === null || e === null) return '';
+    let diff = e - s;
+    if (diff < 0) diff += 1440;
+    if (diff > 720) return '';
+    return `${diff.toFixed(1)} mins`;
 }
 
 function escapeHtml(str) {
