@@ -393,20 +393,51 @@ function renderTable() {
 
         // ── DISPATCHER: Call+Cancel / Recall+Load+Cancel / Complete / DocTransferSAP + 2-Step Runner + Depart ──
         } else if (role === 'dispatcher') {
+            const buildDispatcherSapExitButtons = (t) => {
+                if (!t.doc_transfer_to_warehouse) return '';
+                let runnerBtn = '';
+                let departBtn = '';
+                if (!t.doc_runner_dispatched) {
+                    runnerBtn = `<button class="btn btn-runner-dispatch" onclick="dispatchRunner(${t.id})" title="Click when runner is sent to collect papers from SAP/Admin">🏃 Dispatch Runner</button>`;
+                    departBtn = `<button class="btn btn-depart-locked" disabled title="Locked: Documents ready at SAP. Awaiting runner dispatch">🔒 Awaiting Runner</button>`;
+                } else if (!t.doc_runner_received) {
+                    runnerBtn = `<button class="btn btn-runner-receive" onclick="receiveRunnerDocs(${t.id})" title="Click when runner returns with physical documents">✅ Docs Received</button>`;
+                    departBtn = `<button class="btn btn-depart-locked en-route" disabled title="Locked: Runner dispatched at ${escapeHtml(t.doc_runner_dispatched)}. Awaiting document receipt">⏳ Runner Out</button>`;
+                } else {
+                    runnerBtn = `<span class="sap-done-badge" style="background:#f0fdf4;color:#166534;border:1.5px solid #86efac;font-weight:800;" title="Documents physically received at ${escapeHtml(t.doc_runner_received)}">✅ Docs OK</span>`;
+                    departBtn = `<button class="btn btn-depart-active" onclick="departTruck(${t.id})" title="Documents physically received (${escapeHtml(t.doc_runner_received)}) — Ready for Plant Departure">🚛 Depart Plant</button>`;
+                }
+                return `${runnerBtn}${departBtn}`;
+            };
+
             if (truck.status === 'Waiting') {
+                const sapExit = buildDispatcherSapExitButtons(truck);
                 actionButtons = `
-                    <button class="btn btn-primary" style="font-size: 11px; padding: 6px 10px;" onclick="openDoorModal(${truck.id})">📢 Call &amp; Door</button>
-                    <button class="btn btn-danger" style="font-size: 11px; padding: 6px 10px;" onclick="cancelTruck(${truck.id})">Cancel</button>
+                    <div class="sap-actions-wrap">
+                        <button class="btn btn-primary" style="font-size: 11px; padding: 6px 10px;" onclick="openDoorModal(${truck.id})">📢 Call &amp; Door</button>
+                        <button class="btn btn-danger" style="font-size: 11px; padding: 6px 10px;" onclick="cancelTruck(${truck.id})">Cancel</button>
+                        ${sapExit}
+                    </div>
                 `;
             } else if (truck.status === 'Called') {
                 const callCount = Number(truck.call_count) || 1;
+                const sapExit = buildDispatcherSapExitButtons(truck);
                 actionButtons = `
-                    <button class="btn btn-primary" style="font-size: 11px; padding: 6px 10px;" onclick="recallTruck(${truck.id})" title="Play 3x Airport Announcement again">📢 Recall (${callCount}x)</button>
-                    <button class="btn btn-warning" style="font-size: 11px; padding: 6px 10px;" onclick="startLoading(${truck.id})">▶ Start Loading</button>
-                    <button class="btn btn-danger" style="font-size: 11px; padding: 6px 10px;" onclick="cancelTruck(${truck.id})">Cancel</button>
+                    <div class="sap-actions-wrap">
+                        <button class="btn btn-primary" style="font-size: 11px; padding: 6px 10px;" onclick="recallTruck(${truck.id})" title="Play 3x Airport Announcement again">📢 Recall (${callCount}x)</button>
+                        <button class="btn btn-warning" style="font-size: 11px; padding: 6px 10px;" onclick="startLoading(${truck.id})">▶ Start Loading</button>
+                        <button class="btn btn-danger" style="font-size: 11px; padding: 6px 10px;" onclick="cancelTruck(${truck.id})">Cancel</button>
+                        ${sapExit}
+                    </div>
                 `;
             } else if (truck.status === 'Loading') {
-                actionButtons = `<button class="btn btn-success" style="font-size: 11px; padding: 6px 10px;" onclick="completeLoading(${truck.id})">✓ Complete</button>`;
+                const sapExit = buildDispatcherSapExitButtons(truck);
+                actionButtons = `
+                    <div class="sap-actions-wrap">
+                        <button class="btn btn-success" style="font-size: 11px; padding: 6px 10px;" onclick="completeLoading(${truck.id})">✓ Complete</button>
+                        ${sapExit}
+                    </div>
+                `;
             } else if (truck.status === 'Completed') {
                 const sapDone = truck.doc_transfer_to_sap
                     ? `<span class="sap-done-badge" title="Transferred to SAP at ${escapeHtml(truck.doc_transfer_to_sap)}">📄 SAP ✓</span>`
@@ -447,11 +478,18 @@ function renderTable() {
                 actionButtons = getFinishedActionBadge(truck.status);
             }
 
-        // ── ADMIN: ALL buttons — dispatcher + SAP OTC combined (Transfer to SAP & SAP flow visible at any active stage) ──
+        // ── ADMIN: ALL buttons — dispatcher + SAP OTC combined (Transfer to SAP, Runner & Depart visible once SAP done at any stage) ──
         } else if (role === 'admin') {
-            const adminSapSection = truck.doc_transfer_to_sap
-                ? buildSapProgressiveWidget(truck, true)
-                : `<button class="btn btn-primary sap-btn" onclick="openSapTransferToSapModal(${truck.id})" title="Step 1: Transfer documents to SAP OTC immediately">📄 Transfer to SAP</button>`;
+            const buildAdminSapAndExit = (t) => {
+                if (!t.doc_transfer_to_sap) {
+                    return `<button class="btn btn-primary sap-btn" onclick="openSapTransferToSapModal(${t.id})" title="Step 1: Transfer documents to SAP OTC immediately">📄 Transfer to SAP</button>`;
+                }
+                if (t.doc_transfer_to_warehouse) {
+                    return buildAdminCompletedButtons(t);
+                }
+                return buildSapProgressiveWidget(t, true);
+            };
+            const adminSapSection = buildAdminSapAndExit(truck);
 
             if (truck.status === 'Waiting') {
                 actionButtons = `
