@@ -199,15 +199,15 @@ function renderReportTable(trucks) {
 }
 
 // Helper: convert already-cached navbar MHC logo to pure base64 PNG (0 extra network requests)
-// Draws at exact 1:1 Excel pixel dimensions (136x72px) with the 360:412 logo centered inside A1:B3
-// so Excel never stretches, blows up, or overflows the logo onto Row 4/5
+// Draws at exact 1:1 Excel pixel dimensions (74x78px) with the 360:412 logo centered inside A1:A3 (80x84px)
+// so the logo placeholder has zero wasted side margin and sits perfectly centered
 function getCachedMhcLogoBase64() {
     try {
         const img = document.querySelector('img.mhc-logo');
         if (!img || !img.complete || !img.naturalWidth) return null;
-        const canvasW = 136;
-        const canvasH = 72;
-        const logoH = 62;
+        const canvasW = 74;
+        const canvasH = 78;
+        const logoH = 66;
         const ratio = img.naturalWidth / img.naturalHeight;
         const logoW = Math.round(logoH * ratio);
         const offsetX = Math.max(0, Math.round((canvasW - logoW) / 2));
@@ -267,10 +267,10 @@ function exportExcel() {
     const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
 
-    // 25 columns: WH Recorder & Recorder (Manual DR) side-by-side + SAP Duration (Mins) after SAP Doc End
+    // 25 columns: WH Recorder & Recorder (Manual DR) side-by-side + SAP Duration (Hrs/Mins) after SAP Doc End
     const cols = [
-        { label: 'Queue Number', w: 72, bg: '#166534' },
-        { label: 'Date', w: 80, bg: '#166534' },
+        { label: 'Queue Number', w: 80, bg: '#166534' },
+        { label: 'Date', w: 82, bg: '#166534' },
         { label: 'Truck / Plate Number', w: 98, bg: '#166534' },
         { label: 'Driver Name', w: 108, bg: '#166534' },
         { label: 'Warehouse Recorder', w: 100, bg: '#0369a1' },
@@ -398,14 +398,14 @@ function exportExcel() {
   <table>
     <colgroup>${colGroupHtml}</colgroup>
     <tr style="height:26pt;">
-      <td colspan="2" rowspan="3" align="center" valign="middle" style="background:#ffffff;text-align:center;vertical-align:middle;padding:2px;border:1px solid #0f172a;">${logoHtml}</td>
-      <td colspan="${cols.length - 2}" align="left" valign="middle" class="banner-left" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 12px;border:1px solid #0f172a;text-align:left;vertical-align:middle;">&nbsp;MAY HARVEST CORPORATION</td>
+      <td rowspan="3" align="center" valign="middle" style="background:#ffffff;text-align:center;vertical-align:middle;padding:2px;border:1px solid #0f172a;">${logoHtml}</td>
+      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#0f172a;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 12px;border:1px solid #0f172a;text-align:left;vertical-align:middle;">&nbsp;MAY HARVEST CORPORATION</td>
     </tr>
     <tr style="height:19pt;">
-      <td colspan="${cols.length - 2}" align="left" valign="middle" class="banner-left" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 12px;border:1px solid #1e3a8a;text-align:left;vertical-align:middle;">&nbsp;Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
+      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#1e3a8a;color:#e0f2fe;font-size:10pt;font-weight:bold;padding:3px 12px;border:1px solid #1e3a8a;text-align:left;vertical-align:middle;">&nbsp;Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
     </tr>
     <tr style="height:18pt;">
-      <td colspan="${cols.length - 2}" align="left" valign="middle" class="banner-left" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 12px;border:1px solid #cbd5e1;text-align:left;vertical-align:middle;">&nbsp;Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
+      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#f1f5f9;color:#334155;font-size:9pt;padding:3px 12px;border:1px solid #cbd5e1;text-align:left;vertical-align:middle;">&nbsp;Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
     </tr>
     <tr style="height:6pt;"><td colspan="${cols.length}" style="height:6pt;background:#ffffff;border:none;"></td></tr>
     <tr style="height:28pt;">${thHtml}</tr>
