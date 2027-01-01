@@ -813,7 +813,7 @@
 
                     <div class="statline-4" id="pcMainStats"></div>
                     <div class="statline-6" id="pcSubStats"></div>
-                    <div id="pcTierBreakdown" style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:12px;"></div>
+                    <div id="pcTierBreakdown" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:12px;"></div>
 
                     <div class="gamelog-wrap">
                         <div class="gamelog-head">
@@ -903,7 +903,7 @@
             </div>
             <div class="meth-grid">
                 <div><strong>Verified Data Source:</strong> All metrics are computed directly from actual SAP documentation timestamps (start to completion) in the May Harvest Corporation dispatch database—100% independent of any leaderboard points or manual buttons.</div>
-                <div><strong>Fair Workload Tiers (D.O. &amp; Products Only):</strong> Difficulty per truck is calculated strictly from the logged Delivery Order (D.O.) and Product count using <code>(D.O. &times; 2) + Products</code>: <strong>Light</strong> (1–4 &rarr; &le;7m), <strong>Standard</strong> (5–8 &rarr; &le;17m), <strong>Medium</strong> (9–17 &rarr; &le;25m), and <strong>Heavy</strong> (18+ &rarr; &le;35m). Earlier records without D.O./Product counts use the neutral &le;15m baseline.</div>
+                <div><strong>Fair Workload Tiers (D.O. &amp; Products Only):</strong> Difficulty per truck is calculated strictly from the logged Delivery Order (D.O.) and Product count using <code>(D.O. &times; 2) + Products</code>: <strong>Light</strong> (1–4 &rarr; &le;7m), <strong>Standard</strong> (5–10 &rarr; &le;15m), <strong>Medium</strong> (11–16 &rarr; &le;20m), <strong>Heavy</strong> (17–22 &rarr; &le;25m), <strong>Extra Heavy</strong> (23–28 &rarr; &le;30m), and <strong>Super Heavy</strong> (29–34+ &rarr; &le;35m). Earlier records without D.O./Product counts use the neutral &le;15m baseline.</div>
                 <div><strong>Overall Score (0–99):</strong> Objective composite weighting <strong>Processing Speed (25%)</strong>, <strong>Complexity-Adjusted Workload (30%)</strong>, <strong>On-Time Rate (25%)</strong>, <strong>Speed Consistency (10%)</strong>, and <strong>Fast-Track Rate (10%)</strong>.</div>
             </div>
 
@@ -919,29 +919,43 @@
                     <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px;">
                         <div style="font-size:11px; font-weight:800; color:#166534;">LIGHT (Load 1–4) &rarr; Target &le; 7 mins</div>
                         <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
-                            <li>1 D.O. + 1 Product = (1&times;2)+1 = <strong>3</strong></li>
-                            <li>1 D.O. + 2 Products = (1&times;2)+2 = <strong>4</strong></li>
+                            <li>1 D.O. + 1 Product = (1&times;2)+1 &rarr; <strong>Load = 3</strong></li>
+                            <li>1 D.O. + 2 Products = (1&times;2)+2 &rarr; <strong>Load = 4</strong></li>
                         </ul>
                     </div>
                     <div style="background:#ecfeff; border:1px solid #a5f3fc; border-radius:8px; padding:10px 12px;">
-                        <div style="font-size:11px; font-weight:800; color:#155e75;">STANDARD (Load 5–8) &rarr; Target &le; 17 mins</div>
+                        <div style="font-size:11px; font-weight:800; color:#155e75;">STANDARD (Load 5–10) &rarr; Target &le; 15 mins</div>
                         <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
-                            <li>1 D.O. + 4 Products = (1&times;2)+4 = <strong>6</strong></li>
-                            <li>2 D.O. + 4 Products = (2&times;2)+4 = <strong>8</strong></li>
+                            <li>2 D.O. + 4 Products = (2&times;2)+4 &rarr; <strong>Load = 8</strong></li>
+                            <li>3 D.O. + 4 Products = (3&times;2)+4 &rarr; <strong>Load = 10</strong></li>
                         </ul>
                     </div>
                     <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px 12px;">
-                        <div style="font-size:11px; font-weight:800; color:#1e40af;">MEDIUM (Load 9–17) &rarr; Target &le; 25 mins</div>
+                        <div style="font-size:11px; font-weight:800; color:#1e40af;">MEDIUM (Load 11–16) &rarr; Target &le; 20 mins</div>
                         <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
-                            <li>1 D.O. + 9 Products = (1&times;2)+9 = <strong>11</strong></li>
-                            <li>4 D.O. + 6 Products = (4&times;2)+6 = <strong>14</strong></li>
+                            <li>1 D.O. + 9 Products = (1&times;2)+9 &rarr; <strong>Load = 11</strong></li>
+                            <li>4 D.O. + 6 Products = (4&times;2)+6 &rarr; <strong>Load = 14</strong></li>
                         </ul>
                     </div>
                     <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:10px 12px;">
-                        <div style="font-size:11px; font-weight:800; color:#9a3412;">HEAVY (Load 18+) &rarr; Target &le; 35 mins</div>
+                        <div style="font-size:11px; font-weight:800; color:#9a3412;">HEAVY (Load 17–22) &rarr; Target &le; 25 mins</div>
                         <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
-                            <li>6 D.O. + 6 Products = (6&times;2)+6 = <strong>18</strong></li>
-                            <li>10 D.O. + 12 Products = (10&times;2)+12 = <strong>32</strong></li>
+                            <li>6 D.O. + 6 Products = (6&times;2)+6 &rarr; <strong>Load = 18</strong></li>
+                            <li>7 D.O. + 8 Products = (7&times;2)+8 &rarr; <strong>Load = 22</strong></li>
+                        </ul>
+                    </div>
+                    <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px;">
+                        <div style="font-size:11px; font-weight:800; color:#991b1b;">EXTRA HEAVY (Load 23–28) &rarr; Target &le; 30 mins</div>
+                        <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
+                            <li>8 D.O. + 8 Products = (8&times;2)+8 &rarr; <strong>Load = 24</strong></li>
+                            <li>10 D.O. + 8 Products = (10&times;2)+8 &rarr; <strong>Load = 28</strong></li>
+                        </ul>
+                    </div>
+                    <div style="background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px; padding:10px 12px;">
+                        <div style="font-size:11px; font-weight:800; color:#6b21a8;">SUPER HEAVY (Load 29–34+) &rarr; Target &le; 35 mins</div>
+                        <ul style="margin:6px 0 0; padding-left:16px; font-size:11.5px; color:#334155;">
+                            <li>10 D.O. + 10 Products = (10&times;2)+10 &rarr; <strong>Load = 30</strong></li>
+                            <li>11 D.O. + 12 Products = (11&times;2)+12 &rarr; <strong>Load = 34</strong></li>
                         </ul>
                     </div>
                 </div>
@@ -1216,12 +1230,15 @@
                 </div>
             `).join('');
 
-            const t = a.tiers || { heavy: { count: 0, avgMin: null }, medium: { count: 0, avgMin: null }, standard: { count: 0, avgMin: null }, light: { count: 0, avgMin: null } };
+            const t = a.tiers || {};
+            const getTier = (k) => (t[k] || { count: 0, avgMin: null });
             const tierBoxes = [
-                { label: 'Heavy (18+ • ≤35m)', count: t.heavy.count, avg: t.heavy.avgMin, bg: '#fff7ed', bd: '#fed7aa', clr: '#9a3412' },
-                { label: 'Medium (9–17 • ≤25m)', count: t.medium.count, avg: t.medium.avgMin, bg: '#eff6ff', bd: '#bfdbfe', clr: '#1e40af' },
-                { label: 'Standard (5–8 • ≤17m)', count: t.standard.count, avg: t.standard.avgMin, bg: '#ecfeff', bd: '#a5f3fc', clr: '#155e75' },
-                { label: 'Light (1–4 • ≤7m)', count: (t.light && t.light.count) || 0, avg: t.light ? t.light.avgMin : null, bg: '#f0fdf4', bd: '#bbf7d0', clr: '#166534' }
+                { label: 'Super Heavy (29–34+ • ≤35m)', count: getTier('superHeavy').count, avg: getTier('superHeavy').avgMin, bg: '#faf5ff', bd: '#e9d5ff', clr: '#6b21a8' },
+                { label: 'Extra Heavy (23–28 • ≤30m)', count: getTier('extraHeavy').count, avg: getTier('extraHeavy').avgMin, bg: '#fef2f2', bd: '#fecaca', clr: '#991b1b' },
+                { label: 'Heavy (17–22 • ≤25m)', count: getTier('heavy').count, avg: getTier('heavy').avgMin, bg: '#fff7ed', bd: '#fed7aa', clr: '#9a3412' },
+                { label: 'Medium (11–16 • ≤20m)', count: getTier('medium').count, avg: getTier('medium').avgMin, bg: '#eff6ff', bd: '#bfdbfe', clr: '#1e40af' },
+                { label: 'Standard (5–10 • ≤15m)', count: getTier('standard').count, avg: getTier('standard').avgMin, bg: '#ecfeff', bd: '#a5f3fc', clr: '#155e75' },
+                { label: 'Light (1–4 • ≤7m)', count: getTier('light').count, avg: getTier('light').avgMin, bg: '#f0fdf4', bd: '#bbf7d0', clr: '#166534' }
             ];
             document.getElementById('pcTierBreakdown').innerHTML = tierBoxes.map(tb => `
                 <div style="background:${tb.bg}; border:1px solid ${tb.bd}; border-radius:8px; padding:8px 10px;">

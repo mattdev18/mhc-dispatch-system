@@ -1815,7 +1815,8 @@ function clampScore(val, min = 40, max = 99) {
 
 // Determine Freight Order complexity strictly from logged D.O. & Product counts (1-15)
 // using combined Load Index = (D.O. * 2) + Products:
-//   Light (1-4) -> <= 7m | Standard (5-8) -> <= 17m | Medium (9-17) -> <= 25m | Heavy (18+) -> <= 35m
+//   Light (1-4) -> <= 7m | Standard (5-10) -> <= 15m | Medium (11-16) -> <= 20m
+//   Heavy (17-22) -> <= 25m | Extra Heavy (23-28) -> <= 30m | Super Heavy (29-34+) -> <= 35m
 // Older records without D.O./Product counts use the neutral 15m baseline.
 function classifyFreightOrderComplexity(row) {
     const doCnt = Number(row.sap_do_count) || 0;
@@ -1825,14 +1826,20 @@ function classifyFreightOrderComplexity(row) {
         const effDo = doCnt || 1;
         const effProd = prodCnt || 1;
         const loadIndex = (effDo * 2) + effProd;
-        if (loadIndex >= 18) {
-            return { tier: 'heavy', onTimeTarget: 35.0, fastTarget: 20.0, weight: 1.5 };
+        if (loadIndex >= 29) {
+            return { tier: 'superHeavy', onTimeTarget: 35.0, fastTarget: 23.0, weight: 1.7 };
         }
-        if (loadIndex >= 9) {
-            return { tier: 'medium', onTimeTarget: 25.0, fastTarget: 15.0, weight: 1.25 };
+        if (loadIndex >= 23) {
+            return { tier: 'extraHeavy', onTimeTarget: 30.0, fastTarget: 20.0, weight: 1.55 };
+        }
+        if (loadIndex >= 17) {
+            return { tier: 'heavy', onTimeTarget: 25.0, fastTarget: 16.0, weight: 1.4 };
+        }
+        if (loadIndex >= 11) {
+            return { tier: 'medium', onTimeTarget: 20.0, fastTarget: 13.0, weight: 1.25 };
         }
         if (loadIndex >= 5) {
-            return { tier: 'standard', onTimeTarget: 17.0, fastTarget: 10.0, weight: 1.1 };
+            return { tier: 'standard', onTimeTarget: 15.0, fastTarget: 10.0, weight: 1.1 };
         }
         return { tier: 'light', onTimeTarget: 7.0, fastTarget: 5.0, weight: 1.0 };
     }
@@ -1970,7 +1977,7 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
                 prodTruckCount: 0,
                 doLoggedMins: 0,
                 doLoggedCount: 0,
-                tiers: { heavy: [], medium: [], standard: [], light: [] },
+                tiers: { superHeavy: [], extraHeavy: [], heavy: [], medium: [], standard: [], light: [] },
                 overSlaTotal: 0,
                 overSlaDocumented: 0,
                 shifts: {} // shiftDate -> { docs, effSum, slaHits }
@@ -2157,6 +2164,8 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
             avgProdPerTruck: a.prodTruckCount > 0 ? Number((a.totalProducts / a.prodTruckCount).toFixed(1)) : null,
             avgMinPerDo: a.doLoggedCount > 0 ? Number((a.doLoggedMins / a.doLoggedCount).toFixed(1)) : null,
             tiers: {
+                superHeavy: { count: a.tiers.superHeavy.length, avgMin: avgTier(a.tiers.superHeavy) },
+                extraHeavy: { count: a.tiers.extraHeavy.length, avgMin: avgTier(a.tiers.extraHeavy) },
                 heavy: { count: a.tiers.heavy.length, avgMin: avgTier(a.tiers.heavy) },
                 medium: { count: a.tiers.medium.length, avgMin: avgTier(a.tiers.medium) },
                 standard: { count: a.tiers.standard.length, avgMin: avgTier(a.tiers.standard) },
@@ -2233,7 +2242,7 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
 
         const cycleToday = getTodayString(15);
         const actualToday = getActualDateString();
-        const etag = `"sapstats-w3-v${sapStatsVersion}-${range}-${cycleToday}"`;
+        const etag = `"sapstats-w4-v${sapStatsVersion}-${range}-${cycleToday}"`;
 
         res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
         res.setHeader('ETag', etag);
