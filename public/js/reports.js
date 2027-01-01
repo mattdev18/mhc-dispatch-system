@@ -198,10 +198,10 @@ function renderReportTable(trucks) {
     }).join('');
 }
 
-// Helper: convert already-cached navbar MHC logo to pure base64 PNG (0 extra network requests)
-// Draws at exact 1:1 Excel pixel dimensions (74x78px) with the 360:412 logo centered inside A1:A3 (80x84px)
-// so the logo placeholder has zero wasted side margin and sits perfectly centered
-function getCachedMhcLogoBase64() {
+// Helper: convert already-cached navbar MHC logo to raw PNG Uint8Array (0 extra network requests)
+// Draws at exact 74x78px with the 360:412 logo centered inside A1:A3 so it renders identically
+// across PC Excel, Android/iOS Excel, Google Sheets Mobile, and WPS Office
+function getCachedMhcLogoPngBytes() {
     try {
         const img = document.querySelector('img.mhc-logo');
         if (!img || !img.complete || !img.naturalWidth) return null;
@@ -225,24 +225,13 @@ function getCachedMhcLogoBase64() {
 
         const dataUrl = canvas.toDataURL('image/png');
         const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-        return {
-            base64,
-            pxW: canvasW,
-            pxH: canvasH,
-            ptW: (canvasW * 0.75).toFixed(1),
-            ptH: (canvasH * 0.75).toFixed(1)
-        };
+        const bin = atob(base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return { bytes, pxW: canvasW, pxH: canvasH };
     } catch (e) {
         return null;
     }
-}
-
-function wrapBase64Lines(b64, lineLen = 76) {
-    const out = [];
-    for (let i = 0; i < b64.length; i += lineLen) {
-        out.push(b64.slice(i, i + lineLen));
-    }
-    return out.join('\r\n');
 }
 
 function colIndexToLetter(n) {
@@ -255,201 +244,450 @@ function colIndexToLetter(n) {
     return s;
 }
 
-// ── Export to Compact Branded Official Report (.xls) with MHC Logo, AutoFilter & Freeze Panes ──
-// 100% client-side in browser — 0 extra Render/Supabase bandwidth
+function escapeXml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
+// Pure-JS PKZIP builder (STORE mode, CRC-32, UTF-8 filenames) — 0 external libraries, 0 bandwidth
+const CRC32_TABLE = (() => {
+    const tbl = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        tbl[i] = c >>> 0;
+    }
+    return tbl;
+})();
+
+function crc32Bytes(u8) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = CRC32_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function buildZipStore(entries) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+        const nameBytes = enc.encode(entry.name);
+        const dataBytes = (entry.data instanceof Uint8Array) ? entry.data : enc.encode(String(entry.data));
+        const crc = crc32Bytes(dataBytes);
+        const size = dataBytes.length;
+
+        const lh = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(lh.buffer);
+        lv.setUint32(0, 0x04034B50, true);
+        lv.setUint16(4, 20, true);          // version needed: 2.0
+        lv.setUint16(6, 0x0800, true);      // UTF-8 filename flag
+        lv.setUint16(8, 0, true);           // method: STORE
+        lv.setUint16(10, 0, true);          // mod time
+        lv.setUint16(12, 0x5A21, true);     // mod date (2025-01-01)
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        lh.set(nameBytes, 30);
+
+        parts.push(lh, dataBytes);
+
+        const ch = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(ch.buffer);
+        cv.setUint32(0, 0x02014B50, true);
+        cv.setUint16(4, 20, true);          // version made by
+        cv.setUint16(6, 20, true);          // version needed
+        cv.setUint16(8, 0x0800, true);      // UTF-8 flag
+        cv.setUint16(10, 0, true);          // STORE
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0x5A21, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        ch.set(nameBytes, 46);
+        central.push(ch);
+
+        offset += lh.length + dataBytes.length;
+    }
+
+    const cdStart = offset;
+    let cdSize = 0;
+    for (const ch of central) {
+        parts.push(ch);
+        cdSize += ch.length;
+    }
+
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054B50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, cdStart, true);
+    ev.setUint16(20, 0, true);
+    parts.push(eocd);
+
+    const totalLen = parts.reduce((acc, p) => acc + p.length, 0);
+    const out = new Uint8Array(totalLen);
+    let pos = 0;
+    for (const p of parts) {
+        out.set(p, pos);
+        pos += p.length;
+    }
+    return out;
+}
+
+// Build a 100% Native OpenXML (.xlsx) workbook with MHC Logo, Brand Green styling,
+// Freeze Panes (Row 5), AutoFilter (A5:Y...), and 3-tier SAP Duration color coding.
+// Works natively on PC Excel, Android/iOS Excel, Google Sheets Mobile, WPS Office, and Apple Numbers!
+function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
+    // 25 columns: WH Recorder & Recorder (Manual DR) side-by-side + SAP Duration (Hrs/Mins)
+    // hdrStyle: 5=MHC Brand Green, 6=MHC Clover Green, 7=MHC Forest Green, 8=Purple (Manual DR), 9=Emerald (SAP Dur)
+    const cols = [
+        { label: 'Queue Number', w: 15, hs: 5 },
+        { label: 'Date', w: 13.5, hs: 5 },
+        { label: 'Truck / Plate Number', w: 18, hs: 5 },
+        { label: 'Driver Name', w: 18.5, hs: 5 },
+        { label: 'Warehouse Recorder', w: 17.5, hs: 6 },
+        { label: 'Recorder (Manual DR)', w: 18, hs: 8 },
+        { label: 'Company / Hauler', w: 18.5, hs: 5 },
+        { label: 'Contact Number', w: 16.5, hs: 5 },
+        { label: 'Product / Load', w: 16, hs: 5 },
+        { label: 'Destination', w: 16.5, hs: 5 },
+        { label: 'Reference / FO / SO', w: 17, hs: 5 },
+        { label: 'Priority Category', w: 16, hs: 5 },
+        { label: 'Loading Door', w: 14, hs: 5 },
+        { label: 'Arrival Time', w: 14.5, hs: 7 },
+        { label: 'Called Time', w: 14.5, hs: 7 },
+        { label: 'Times Called', w: 14, hs: 7 },
+        { label: 'Loading Time', w: 14.5, hs: 7 },
+        { label: 'Completed Time', w: 15.5, hs: 7 },
+        { label: 'Doc Transfer to SAP', w: 16, hs: 6 },
+        { label: 'Doc Received from Warehouse', w: 17.5, hs: 6 },
+        { label: 'SAP Analyst / OTC', w: 18.5, hs: 6 },
+        { label: 'SAP Doc Start', w: 15, hs: 6 },
+        { label: 'SAP Doc End', w: 15, hs: 6 },
+        { label: 'SAP Duration (Hrs/Mins)', w: 17, hs: 9 },
+        { label: 'Remarks', w: 26, hs: 7 }
+    ];
+
+    const colLetters = cols.map((_, i) => colIndexToLetter(i + 1));
+    const lastCol = colLetters[cols.length - 1];
+    const headerRowNum = 5;
+    const lastDataRow = headerRowNum + trucks.length;
+    const hasLogo = !!(logoInfo && logoInfo.bytes && logoInfo.bytes.length > 0);
+
+    const strCell = (ref, styleId, text) => {
+        const clean = escapeXml(text);
+        return clean
+            ? `<c r="${ref}" s="${styleId}" t="inlineStr"><is><t xml:space="preserve">${clean}</t></is></c>`
+            : `<c r="${ref}" s="${styleId}"/>`;
+    };
+
+    const colsXml = cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w}" customWidth="1"/>`).join('');
+
+    // Rows 1-3: Branded MHC Header (A1:A3 Logo Box, B1:Y1..B3:Y3 Left-Aligned Green Banner)
+    const row1Cells = [
+        strCell('A1', 1, hasLogo ? '' : 'MHC'),
+        strCell('B1', 2, '  MAY HARVEST CORPORATION'),
+        ...colLetters.slice(2).map(l => `<c r="${l}1" s="2"/>`)
+    ].join('');
+
+    const row2Cells = [
+        `<c r="A2" s="1"/>`,
+        strCell('B2', 3, '  Dispatch Queuing System — Official Logistics & SAP Audit Report'),
+        ...colLetters.slice(2).map(l => `<c r="${l}2" s="3"/>`)
+    ].join('');
+
+    const row3Cells = [
+        `<c r="A3" s="1"/>`,
+        strCell('B3', 4, `  Filter: ${filterLabel}  |  Generated: ${generatedStr} PHT  |  Total Records: ${trucks.length}`),
+        ...colLetters.slice(2).map(l => `<c r="${l}3" s="4"/>`)
+    ].join('');
+
+    const row5Cells = cols.map((c, i) => strCell(`${colLetters[i]}5`, c.hs, c.label)).join('');
+
+    const centerCols = new Set([0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23]);
+    const dataRowsXml = trucks.map((t, idx) => {
+        const rNum = headerRowNum + 1 + idx;
+        const isAlt = (idx % 2 === 1);
+        const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
+
+        const vals = [
+            t.queue || '',
+            t.date || '',
+            t.truck_number || '',
+            t.driver_name || '',
+            t.warehouse_recorder || '',
+            t.sap_manual_dr_recorder || '',
+            t.company || '',
+            t.contact || '',
+            t.load_type || '',
+            t.destination || '',
+            t.reference || '',
+            t.priority || '',
+            t.loading_door ? `Door ${t.loading_door}` : '',
+            t.arrival_time || '',
+            t.called_time || '',
+            t.call_count ? `${t.call_count}x` : '1x',
+            t.loading_time || '',
+            t.completed_time || '',
+            t.doc_transfer_to_sap || '',
+            t.doc_received_from_warehouse || '',
+            t.sap_analyst || '',
+            t.sap_doc_start || '',
+            t.sap_doc_end || '',
+            sapDurInfo.text || '',
+            t.remarks || ''
+        ];
+
+        const cellsXml = vals.map((val, cIdx) => {
+            let sId;
+            if (cIdx === 0) sId = isAlt ? 15 : 14;             // Queue (bold center)
+            else if (cIdx === 2) sId = isAlt ? 17 : 16;        // Plate (bold left)
+            else if (cIdx === 4) sId = isAlt ? 19 : 18;        // WH Recorder (MHC green bold)
+            else if (cIdx === 5) sId = isAlt ? 21 : 20;        // Manual DR Recorder (purple bold)
+            else if (cIdx === 23) {                            // SAP Duration 3-tier color coding
+                if (sapDurInfo.mins !== null && sapDurInfo.mins < 1) sId = 24;
+                else if (sapDurInfo.mins !== null && sapDurInfo.mins >= 60) sId = 25;
+                else sId = isAlt ? 23 : 22;
+            } else if (centerCols.has(cIdx)) {
+                sId = isAlt ? 13 : 12;
+            } else {
+                sId = isAlt ? 11 : 10;
+            }
+            return strCell(`${colLetters[cIdx]}${rNum}`, sId, val);
+        }).join('');
+
+        return `<row r="${rNum}" ht="20" customHeight="1">${cellsXml}</row>`;
+    }).join('');
+
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="11">
+    <font><sz val="9"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+    <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFDCFCE7"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF14532D"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF15803D"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF5B21B6"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF047857"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF7C3AED"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FFDC2626"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="12">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF14532D"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF15803D"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF166534"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF0FDF4"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF5B21B6"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF047857"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF5F3FF"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF2F2"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="5">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border><left style="thin"><color rgb="FFE2E8F0"/></left><right style="thin"><color rgb="FFE2E8F0"/></right><top style="thin"><color rgb="FFE2E8F0"/></top><bottom style="thin"><color rgb="FFE2E8F0"/></bottom><diagonal/></border>
+    <border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>
+    <border><left style="thin"><color rgb="FF14532D"/></left><right style="thin"><color rgb="FF14532D"/></right><top style="thin"><color rgb="FF14532D"/></top><bottom style="thin"><color rgb="FF14532D"/></bottom><diagonal/></border>
+    <border><left style="thin"><color rgb="FFBBF7D0"/></left><right style="thin"><color rgb="FFBBF7D0"/></right><top style="thin"><color rgb="FFBBF7D0"/></top><bottom style="thin"><color rgb="FFBBF7D0"/></bottom><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="26">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="6" fillId="2" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="4" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="5" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="7" borderId="4" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="6" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="5" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="8" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="9" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="10" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+</styleSheet>`;
+
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+  <sheetViews>
+    <sheetView tabSelected="1" workbookViewId="0">
+      <pane ySplit="${headerRowNum}" topLeftCell="A${headerRowNum + 1}" activePane="bottomLeft" state="frozen"/>
+      <selection pane="bottomLeft" activeCell="A${headerRowNum + 1}" sqref="A${headerRowNum + 1}"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="18"/>
+  <cols>${colsXml}</cols>
+  <sheetData>
+    <row r="1" ht="26" customHeight="1">${row1Cells}</row>
+    <row r="2" ht="20" customHeight="1">${row2Cells}</row>
+    <row r="3" ht="18" customHeight="1">${row3Cells}</row>
+    <row r="4" ht="6" customHeight="1"/>
+    <row r="5" ht="34" customHeight="1">${row5Cells}</row>
+    ${dataRowsXml}
+  </sheetData>
+  <autoFilter ref="A${headerRowNum}:${lastCol}${lastDataRow}"/>
+  <mergeCells count="4">
+    <mergeCell ref="A1:A3"/>
+    <mergeCell ref="B1:${lastCol}1"/>
+    <mergeCell ref="B2:${lastCol}2"/>
+    <mergeCell ref="B3:${lastCol}3"/>
+  </mergeCells>
+  <pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>
+  <pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>${hasLogo ? '\n  <drawing r:id="rId1"/>' : ''}
+</worksheet>`;
+
+    const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>${hasLogo ? '\n  <Default Extension="png" ContentType="image/png"/>' : ''}
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hasLogo ? '\n  <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}
+</Types>`;
+
+    const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="MHC Dispatch Report" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`;
+
+    const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+    const entries = [
+        { name: '[Content_Types].xml', data: contentTypesXml },
+        { name: '_rels/.rels', data: rootRelsXml },
+        { name: 'xl/workbook.xml', data: workbookXml },
+        { name: 'xl/_rels/workbook.xml.rels', data: workbookRelsXml },
+        { name: 'xl/styles.xml', data: stylesXml },
+        { name: 'xl/worksheets/sheet1.xml', data: sheetXml }
+    ];
+
+    if (hasLogo) {
+        const cx = Math.round(68 * 9525);
+        const cy = Math.round(74 * 9525);
+        const sheetRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
+</Relationships>`;
+        const drawingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <xdr:oneCellAnchor>
+    <xdr:from><xdr:col>0</xdr:col><xdr:colOff>114300</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from>
+    <xdr:ext cx="${cx}" cy="${cy}"/>
+    <xdr:pic>
+      <xdr:nvPicPr>
+        <xdr:cNvPr id="2" name="MHC Logo"/>
+        <xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>
+      </xdr:nvPicPr>
+      <xdr:blipFill>
+        <a:blip r:embed="rId1"/>
+        <a:stretch><a:fillRect/></a:stretch>
+      </xdr:blipFill>
+      <xdr:spPr>
+        <a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>
+        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+      </xdr:spPr>
+    </xdr:pic>
+    <xdr:clientData/>
+  </xdr:oneCellAnchor>
+</xdr:wsDr>`;
+        const drawingRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
+</Relationships>`;
+
+        entries.push(
+            { name: 'xl/worksheets/_rels/sheet1.xml.rels', data: sheetRelsXml },
+            { name: 'xl/drawings/drawing1.xml', data: drawingXml },
+            { name: 'xl/drawings/_rels/drawing1.xml.rels', data: drawingRelsXml },
+            { name: 'xl/media/image1.png', data: logoInfo.bytes }
+        );
+    }
+
+    return buildZipStore(entries);
+}
+
+// ── Export to Native OpenXML Official Report (.xlsx) — Opens on PC Excel, Mobile Excel, Google Sheets & WPS ──
+// 100% client-side in RAM — 0 external CDNs, 0 extra Render/Supabase bandwidth
 function exportExcel() {
     if (reportTrucks.length === 0) {
         alert('No records available to export.');
         return;
     }
 
-    const logoInfo = getCachedMhcLogoBase64();
+    const logoInfo = getCachedMhcLogoPngBytes();
     const generatedStr = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
     const filterLabel = currentFilterDesc.replace(/_/g, ' ');
+    const xlsxBytes = buildMhcOfficialXlsx(reportTrucks, filterLabel, generatedStr, logoInfo);
 
-    // 25 columns: WH Recorder & Recorder (Manual DR) side-by-side + SAP Duration (Hrs/Mins) after SAP Doc End
-    const cols = [
-        { label: 'Queue Number', w: 80, bg: '#166534' },
-        { label: 'Date', w: 82, bg: '#166534' },
-        { label: 'Truck / Plate Number', w: 98, bg: '#166534' },
-        { label: 'Driver Name', w: 108, bg: '#166534' },
-        { label: 'Warehouse Recorder', w: 100, bg: '#15803d' },
-        { label: 'Recorder (Manual DR)', w: 104, bg: '#5b21b6' },
-        { label: 'Company / Hauler', w: 108, bg: '#166534' },
-        { label: 'Contact Number', w: 92, bg: '#166534' },
-        { label: 'Product / Load', w: 92, bg: '#166534' },
-        { label: 'Destination', w: 96, bg: '#166534' },
-        { label: 'Reference / FO / SO', w: 94, bg: '#166534' },
-        { label: 'Priority Category', w: 84, bg: '#166534' },
-        { label: 'Loading Door', w: 70, bg: '#166534' },
-        { label: 'Arrival Time', w: 80, bg: '#14532d' },
-        { label: 'Called Time', w: 80, bg: '#14532d' },
-        { label: 'Times Called', w: 68, bg: '#14532d' },
-        { label: 'Loading Time', w: 80, bg: '#14532d' },
-        { label: 'Completed Time', w: 82, bg: '#14532d' },
-        { label: 'Doc Transfer to SAP', w: 84, bg: '#15803d' },
-        { label: 'Doc Received from Warehouse', w: 92, bg: '#15803d' },
-        { label: 'SAP Analyst / OTC', w: 104, bg: '#15803d' },
-        { label: 'SAP Doc Start', w: 80, bg: '#15803d' },
-        { label: 'SAP Doc End', w: 80, bg: '#15803d' },
-        { label: 'SAP Duration (Hrs/Mins)', w: 92, bg: '#047857' },
-        { label: 'Remarks', w: 150, bg: '#14532d' }
-    ];
-
-    const lastColLetter = colIndexToLetter(cols.length);
-    const headerRowNum = 5;
-    const lastDataRow = headerRowNum + reportTrucks.length;
-    const filterRange = `$A$${headerRowNum}:$${lastColLetter}$${lastDataRow}`;
-
-    const colGroupHtml = cols.map(c => `<col style="width:${c.w}px;">`).join('');
-    const thHtml = cols.map((c, idx) => {
-        const afAttr = idx === 0
-            ? `x:autofilter="all" x:autofilterrange="${filterRange}"`
-            : `x:autofilter="all"`;
-        return `<td ${afAttr} align="center" valign="middle" style="background:${c.bg};color:#ffffff;font-weight:bold;font-size:8.5pt;padding:6px 5px;border:1px solid #cbd5e1;text-align:center;vertical-align:middle;word-wrap:break-word;white-space:normal;">${c.label}</td>`;
-    }).join('');
-
-    const rowsHtml = reportTrucks.map((t, idx) => {
-        const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-        const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
-        const cells = [
-            `<b>${escapeHtml(t.queue || '')}</b>`,
-            escapeHtml(t.date || ''),
-            `<b>${escapeHtml(t.truck_number || '')}</b>`,
-            escapeHtml(t.driver_name || ''),
-            `<span style="color:#15803d;font-weight:bold;">${escapeHtml(t.warehouse_recorder || '')}</span>`,
-            `<span style="color:#5b21b6;font-weight:bold;">${escapeHtml(t.sap_manual_dr_recorder || '')}</span>`,
-            escapeHtml(t.company || ''),
-            escapeHtml(t.contact || ''),
-            escapeHtml(t.load_type || ''),
-            escapeHtml(t.destination || ''),
-            escapeHtml(t.reference || ''),
-            escapeHtml(t.priority || ''),
-            t.loading_door ? `Door ${escapeHtml(t.loading_door)}` : '',
-            escapeHtml(t.arrival_time || ''),
-            escapeHtml(t.called_time || ''),
-            t.call_count ? `${t.call_count}x` : '1x',
-            escapeHtml(t.loading_time || ''),
-            escapeHtml(t.completed_time || ''),
-            escapeHtml(t.doc_transfer_to_sap || ''),
-            escapeHtml(t.doc_received_from_warehouse || ''),
-            escapeHtml(t.sap_analyst || ''),
-            escapeHtml(t.sap_doc_start || ''),
-            escapeHtml(t.sap_doc_end || ''),
-            `<span style="color:${sapDurInfo.color};font-weight:bold;">${escapeHtml(sapDurInfo.text)}</span>`,
-            escapeHtml(t.remarks || '')
-        ];
-
-        return `<tr>${cells.map((val, cIdx) => {
-            const centerCols = [0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23];
-            const align = centerCols.includes(cIdx) ? 'text-align:center;' : 'text-align:left;';
-            const cellBg = (cIdx === 23 && sapDurInfo.bg) ? sapDurInfo.bg : bg;
-            return `<td style="background:${cellBg};color:#0f172a;font-size:8.5pt;padding:4px 5px;border:1px solid #e2e8f0;vertical-align:middle;word-wrap:break-word;${align}">${val}</td>`;
-        }).join('')}</tr>`;
-    }).join('');
-
-    const logoLocation = 'file:///C:/mhc-logo.png';
-    const logoHtml = logoInfo
-        ? `<img src="${logoLocation}" width="${logoInfo.pxW}" height="${logoInfo.pxH}" style="width:${logoInfo.ptW}pt;height:${logoInfo.ptH}pt;vertical-align:middle;" alt="May Harvest Corporation" />`
-        : '<b style="color:#166534;font-size:11pt;">MHC</b>';
-
-    const htmlDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<!--[if gte mso 9]><xml>
-<x:ExcelWorkbook>
-  <x:ExcelWorksheets>
-    <x:ExcelWorksheet>
-      <x:Name>MHC Dispatch Report</x:Name>
-      <x:WorksheetOptions>
-        <x:FitToPage/>
-        <x:Print>
-          <x:FitWidth>1</x:FitWidth>
-          <x:FitHeight>0</x:FitHeight>
-        </x:Print>
-        <x:Selected/>
-        <x:FreezePanes/>
-        <x:FrozenNoSplit/>
-        <x:SplitHorizontal>${headerRowNum}</x:SplitHorizontal>
-        <x:TopRowBottomPane>${headerRowNum}</x:TopRowBottomPane>
-        <x:ActivePane>2</x:ActivePane>
-        <x:Panes>
-          <x:Pane>
-            <x:Number>3</x:Number>
-          </x:Pane>
-          <x:Pane>
-            <x:Number>2</x:Number>
-            <x:ActiveRow>${headerRowNum}</x:ActiveRow>
-            <x:ActiveCol>0</x:ActiveCol>
-          </x:Pane>
-        </x:Panes>
-      </x:WorksheetOptions>
-    </x:ExcelWorksheet>
-  </x:ExcelWorksheets>
-</x:ExcelWorkbook>
-</xml><![endif]-->
-<style>
-  body { font-family: Calibri, Arial, sans-serif; margin: 0; }
-  table { border-collapse: collapse; }
-  .banner-left { text-align: left !important; }
-</style>
-</head>
-<body>
-  <table>
-    <colgroup>${colGroupHtml}</colgroup>
-    <tr style="height:26pt;">
-      <td rowspan="3" align="center" valign="middle" style="background:#ffffff;text-align:center;vertical-align:middle;padding:2px;border:1px solid #14532d;">${logoHtml}</td>
-      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#14532d;color:#ffffff;font-size:14pt;font-weight:bold;padding:5px 12px;border:1px solid #14532d;text-align:left;vertical-align:middle;">&nbsp;MAY HARVEST CORPORATION</td>
-    </tr>
-    <tr style="height:19pt;">
-      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#15803d;color:#dcfce7;font-size:10pt;font-weight:bold;padding:3px 12px;border:1px solid #15803d;text-align:left;vertical-align:middle;">&nbsp;Dispatch Queuing System &mdash; Official Logistics &amp; SAP Audit Report</td>
-    </tr>
-    <tr style="height:18pt;">
-      <td colspan="${cols.length - 1}" align="left" valign="middle" class="banner-left" style="background:#f0fdf4;color:#14532d;font-size:9pt;padding:3px 12px;border:1px solid #bbf7d0;text-align:left;vertical-align:middle;">&nbsp;Filter: <b>${escapeHtml(filterLabel)}</b> &nbsp;|&nbsp; Generated: <b>${escapeHtml(generatedStr)} PHT</b> &nbsp;|&nbsp; Total Records: <b>${reportTrucks.length}</b></td>
-    </tr>
-    <tr style="height:6pt;"><td colspan="${cols.length}" style="height:6pt;background:#ffffff;border:none;"></td></tr>
-    <tr style="height:28pt;">${thHtml}</tr>
-    ${rowsHtml}
-  </table>
-</body>
-</html>`;
-
-    // Package as native Microsoft Excel MHTML multipart/related so embedded PNG logo renders reliably offline
-    let fileContent = '\uFEFF' + htmlDoc;
-    if (logoInfo && logoInfo.base64) {
-        const boundary = '----=_MHC_OFFICIAL_REPORT_PART';
-        fileContent = [
-            'MIME-Version: 1.0',
-            `Content-Type: multipart/related; boundary="${boundary}"`,
-            '',
-            `--${boundary}`,
-            'Content-Location: file:///C:/report.htm',
-            'Content-Transfer-Encoding: 8bit',
-            'Content-Type: text/html; charset="utf-8"',
-            '',
-            htmlDoc,
-            '',
-            `--${boundary}`,
-            `Content-Location: ${logoLocation}`,
-            'Content-Transfer-Encoding: base64',
-            'Content-Type: image/png',
-            '',
-            wrapBase64Lines(logoInfo.base64),
-            '',
-            `--${boundary}--`,
-            ''
-        ].join('\r\n');
-    }
-
-    const blob = new Blob([fileContent], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const blob = new Blob([xlsxBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `MHC_Official_Dispatch_Report_${currentFilterDesc.replace(/ /g, '_')}.xls`;
+    link.download = `MHC_Official_Dispatch_Report_${currentFilterDesc.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    // Delay revokeObjectURL so Android/iOS mobile DownloadManager finishes reading the Blob cleanly
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 // Export to Clean CSV with May Harvest Corporation Header (0 extra bandwidth)
