@@ -863,15 +863,15 @@ function departTruck(id) {
     if (overrideBox) {
         overrideBox.style.display = isAdminUser ? 'block' : 'none';
         overrideBox.dataset.active = isAdminUser ? '1' : '0';
-        overrideBox.dataset.required = isAdminOverride ? '1' : '0';
+        overrideBox.dataset.required = '0';
     }
     if (overrideHeader) {
         overrideHeader.textContent = isAdminOverride
-            ? '⚠️ Select Admin Override Reason (Required — Logged to Reports):'
+            ? '⚠️ Admin Override Reason / Remarks (Optional — Logged to Reports):'
             : '📝 Admin Depart Remarks / Options (Optional — Logged to Reports):';
     }
     if (confirmBtn) {
-        confirmBtn.disabled = isAdminOverride;
+        confirmBtn.disabled = false;
     }
 
     const details = document.getElementById('departTruckDetails');
@@ -888,14 +888,8 @@ function departTruck(id) {
 }
 
 function updateDepartOverrideBtnState() {
-    const overrideBox = document.getElementById('departOverrideReasonBox');
     const confirmBtn = document.getElementById('btnConfirmDepart');
-    if (!overrideBox || overrideBox.dataset.required !== '1' || !confirmBtn) return;
-    const chk1 = document.getElementById('departOverrideChk1');
-    const chk2 = document.getElementById('departOverrideChk2');
-    const note = (document.getElementById('departOverrideNote')?.value || '').trim();
-    const hasReason = !!(chk1 && chk1.checked) || !!(chk2 && chk2.checked) || note.length >= 3;
-    confirmBtn.disabled = !hasReason;
+    if (confirmBtn) confirmBtn.disabled = false;
 }
 
 function closeDepartModal() {
@@ -918,10 +912,6 @@ async function executeDepartTruck() {
         if (chk2 && chk2.checked) parts.push('Dispatcher / Warehouse did not use the system');
         if (note) parts.push(note);
         overrideReason = parts.join(' | ');
-        if (overrideBox.dataset.required === '1' && !overrideReason) {
-            alert('Please select at least one override reason or enter a note.');
-            return;
-        }
     }
     closeDepartModal();
 
