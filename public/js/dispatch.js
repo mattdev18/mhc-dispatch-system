@@ -923,12 +923,11 @@ async function executeDepartTruck() {
                 body: JSON.stringify({ override_reason: overrideReason })
             }
             : { method: 'POST' };
-        const res = await fetch(`/api/trucks/${id}/depart`, fetchOpts);
-        const data = await res.json();
-        if (!data.success) alert(data.error);
+        const data = await safeApiJsonFetch(`/api/trucks/${id}/depart`, fetchOpts);
+        if (!data.success) alert(data.error || 'Unable to depart truck.');
         loadTodayData();
     } catch (err) {
-        alert('Network error: ' + err.message);
+        alert(err.message || 'Network error. Please try again.');
     }
 }
 
@@ -1624,17 +1623,31 @@ async function executeSapTransferWarehouse() {
 }
 
 // ---- Core API caller for SAP flow ----
+async function safeApiJsonFetch(url, options, retries = 1) {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        const res = await fetch(url, options);
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+            return await res.json();
+        }
+        if (attempt < retries && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 0)) {
+            await new Promise(r => setTimeout(r, 2500));
+            continue;
+        }
+        throw new Error('Server is briefly restarting (system update in progress). Please wait 5 seconds and tap again.');
+    }
+}
+
 async function callSapFlow(id, fields) {
     try {
         const token = (typeof getAuthToken === 'function') ? getAuthToken() : (localStorage.getItem('mhc_auth_token') || sessionStorage.getItem('mhc_auth_token'));
-        const res = await fetch(`/api/trucks/${id}/sap-flow`, {
+        const data = await safeApiJsonFetch(`/api/trucks/${id}/sap-flow`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
             body: JSON.stringify(fields)
         });
-        const data = await res.json();
         if (!data.success) {
-            alert('SAP update error: ' + data.error);
+            alert('SAP update error: ' + (data.error || 'Unknown error'));
             return false;
         }
         const cached = getTruckFromCache(id);
@@ -1642,7 +1655,7 @@ async function callSapFlow(id, fields) {
         loadTodayData();
         return true;
     } catch (err) {
-        alert('Network error: ' + err.message);
+        alert(err.message || 'Network error. Please try again.');
         return false;
     }
 }
