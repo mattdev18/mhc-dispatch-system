@@ -679,6 +679,61 @@
             gap: 10px 18px;
         }
 
+        .ovr-pill-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 6px;
+        }
+        .ovr-cat-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .ovr-cat-pill:hover {
+            border-color: #15803d;
+            background: #f0fdf4;
+            color: #14532d;
+        }
+        .ovr-cat-pill.active {
+            background: #15803d;
+            border-color: #15803d;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(21, 128, 61, 0.25);
+        }
+        .ovr-detail-box {
+            margin-top: 12px;
+            padding: 13px 15px;
+            border-radius: 10px;
+            border: 1px solid #bbf7d0;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+        .ovr-detail-chips {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .ovr-detail-chip {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 5px 8px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
         .hidden { display: none !important; }
 
         @media (max-width: 1024px) {
@@ -904,8 +959,20 @@
             <div class="meth-grid">
                 <div><strong>Verified Data Source:</strong> All metrics are computed directly from actual SAP documentation timestamps (start to completion) in the May Harvest Corporation dispatch database—100% independent of any leaderboard points or manual buttons.</div>
                 <div><strong>Fair Workload Tiers (D.O. &amp; Products Only):</strong> Difficulty per truck is calculated strictly from the logged Delivery Order (D.O.) and Product count using <code>(D.O. &times; 2) + Products</code>: <strong>Light</strong> (1–4 &rarr; &le;7m), <strong>Standard</strong> (5–10 &rarr; &le;15m), <strong>Medium</strong> (11–16 &rarr; &le;20m), <strong>Heavy</strong> (17–22 &rarr; &le;25m), <strong>Extra Heavy</strong> (23–28 &rarr; &le;30m), and <strong>Super Heavy</strong> (29–34+ &rarr; &le;35m). Earlier records without D.O./Product counts use the neutral &le;15m baseline.</div>
-                <div><strong>Overall Score (0–99):</strong> Objective composite weighting <strong>Processing Speed (25%)</strong>, <strong>Complexity-Adjusted Workload (30%)</strong>, <strong>On-Time Rate (25%)</strong>, <strong>Speed Consistency (10%)</strong>, and <strong>Fast-Track Rate (10%)</strong>.</div>
+                <div>
+                    <strong>Overall Score (0–99):</strong> Objective composite weighting <span style="font-size:11px; color:#15803d; font-weight:700;">(click any category for details)</span>:
+                    <div class="ovr-pill-wrap" id="ovrCatPills">
+                        <button type="button" class="ovr-cat-pill" data-ovr-key="speed" onclick="toggleOvrMetricInfo('speed')">1. Processing Speed (25%)</button>
+                        <button type="button" class="ovr-cat-pill" data-ovr-key="workload" onclick="toggleOvrMetricInfo('workload')">2. Complexity-Adjusted Workload (30%)</button>
+                        <button type="button" class="ovr-cat-pill" data-ovr-key="ontime" onclick="toggleOvrMetricInfo('ontime')">3. On-Time Rate (25%)</button>
+                        <button type="button" class="ovr-cat-pill" data-ovr-key="consistency" onclick="toggleOvrMetricInfo('consistency')">4. Speed Consistency (10%)</button>
+                        <button type="button" class="ovr-cat-pill" data-ovr-key="fasttrack" onclick="toggleOvrMetricInfo('fasttrack')">5. Fast-Track Rate (10%)</button>
+                    </div>
+                </div>
             </div>
+
+            <!-- Interactive Clickable Overall Score Category Explanation Panel -->
+            <div id="ovrMetricInfoPanel" class="ovr-detail-box hidden"></div>
 
             <!-- Collapsible Executive Formula & Examples Drawer -->
             <div id="auditMoreInfoPanel" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0;">
@@ -1432,6 +1499,112 @@
             if (label) {
                 label.textContent = isHidden ? 'More Info: Difficulty Tiers & Examples' : 'Hide Difficulty Tiers & Examples';
             }
+        };
+
+        const OVR_METRIC_DETAILS = {
+            speed: {
+                title: '1. Processing Speed (25%)',
+                subtitle: 'How fast the analyst completes SAP documentation on average',
+                bullets: [
+                    'Calculated directly from the actual <strong>Average Time</strong> between <code>SAP Doc Start</code> and <code>SAP Doc End</code>.',
+                    'Lower average minutes earn a higher sub-score (an average of <strong>&le; 8 mins</strong> earns the maximum score of <strong>99</strong>).',
+                    'Encourages every SAP Analyst to click <strong>Document End</strong> promptly upon finishing so cycle times remain accurate.'
+                ],
+                chips: []
+            },
+            workload: {
+                title: '2. Complexity-Adjusted Workload (30%) — Highest Weight',
+                subtitle: 'How many trucks and how heavy the loads completed are',
+                bullets: [
+                    'Rather than counting every truck equally, heavier loads earn greater credit using <code>(D.O. &times; 2) + Products</code>.',
+                    'Blends <strong>average weighted output per shift (60%)</strong> with <strong>total volume for the period (40%)</strong> compared against the top performer—keeping scoring fair for analysts handling heavier trucks.'
+                ],
+                chips: [
+                    'Light (Load 1–4): 1.0× credit',
+                    'Standard (Load 5–10): 1.1× credit',
+                    'Medium (Load 11–16): 1.25× credit',
+                    'Heavy (Load 17–22): 1.4× credit',
+                    'Extra Heavy (Load 23–28): 1.55× credit',
+                    'Super Heavy (Load 29–34+): 1.7× credit'
+                ]
+            },
+            ontime: {
+                title: '3. On-Time Rate (25%)',
+                subtitle: 'Percentage of documents finished within their Fair Workload target time',
+                bullets: [
+                    'Checks whether each truck was completed within the target time assigned to its Load tier (earlier unlogged records use the neutral <strong>&le; 15 mins</strong> baseline).',
+                    '<em>Example:</em> An analyst finishing <strong>80%</strong> of trucks on time scores higher than someone occasionally fast who frequently exceeds targets.'
+                ],
+                chips: [
+                    'Light (Load 1–4): ≤ 7 mins',
+                    'Standard (Load 5–10): ≤ 15 mins',
+                    'Medium (Load 11–16): ≤ 20 mins',
+                    'Heavy (Load 17–22): ≤ 25 mins',
+                    'Extra Heavy (Load 23–28): ≤ 30 mins',
+                    'Super Heavy (Load 29–34+): ≤ 35 mins'
+                ]
+            },
+            consistency: {
+                title: '4. Speed Consistency (10%)',
+                subtitle: 'How steady and predictable processing times are across trucks',
+                bullets: [
+                    'Measures <strong>Time Variation (Standard Deviation)</strong> across all completed documents.',
+                    'Steady pacing (e.g., consistently <strong>8–12 mins</strong> with low <code>&plusmn;</code> variation) earns up to <strong>98</strong> (at <strong>&le; &plusmn;3 mins</strong>).',
+                    'Large swings (e.g., 5 mins on one truck and 45 mins on another) lower the consistency score.'
+                ],
+                chips: []
+            },
+            fasttrack: {
+                title: '5. Fast-Track Rate (10%)',
+                subtitle: 'How often documents finish well ahead of their regular target',
+                bullets: [
+                    'Bonus credit awarded whenever an analyst completes a Freight Order significantly faster than its standard On-Time target (earlier unlogged records: <strong>&le; 10 mins</strong>).'
+                ],
+                chips: [
+                    'Light: ≤ 5 mins',
+                    'Standard: ≤ 10 mins',
+                    'Medium: ≤ 13 mins',
+                    'Heavy: ≤ 16 mins',
+                    'Extra Heavy: ≤ 20 mins',
+                    'Super Heavy: ≤ 23 mins'
+                ]
+            }
+        };
+
+        let activeOvrMetricKey = null;
+        window.toggleOvrMetricInfo = function (key) {
+            const panel = document.getElementById('ovrMetricInfoPanel');
+            if (!panel) return;
+            if (!key || activeOvrMetricKey === key) {
+                activeOvrMetricKey = null;
+                panel.classList.add('hidden');
+                panel.innerHTML = '';
+                document.querySelectorAll('#ovrCatPills .ovr-cat-pill').forEach(b => b.classList.remove('active'));
+                return;
+            }
+            const d = OVR_METRIC_DETAILS[key];
+            if (!d) return;
+            activeOvrMetricKey = key;
+            document.querySelectorAll('#ovrCatPills .ovr-cat-pill').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-ovr-key') === key);
+            });
+            const chipsHtml = d.chips.length
+                ? `<div class="ovr-detail-chips">${d.chips.map(c => `<div class="ovr-detail-chip">${c}</div>`).join('')}</div>`
+                : '';
+            panel.innerHTML = `
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                    <div>
+                        <div style="font-size:13px; font-weight:800; color:#14532d;">${d.title}</div>
+                        <div style="font-size:11.5px; color:#475569; font-weight:600;">${d.subtitle}</div>
+                    </div>
+                    <button type="button" onclick="toggleOvrMetricInfo(null)" style="background:#ffffff; border:1px solid #cbd5e1; color:#475569; border-radius:6px; padding:3px 9px; font-size:11px; font-weight:700; cursor:pointer;">✕ Close</button>
+                </div>
+                <ul style="margin:6px 0 0; padding-left:18px; font-size:12px; color:#1e293b; line-height:1.55;">
+                    ${d.bullets.map(b => `<li style="margin-bottom:3px;">${b}</li>`).join('')}
+                </ul>
+                ${chipsHtml}
+            `;
+            panel.classList.remove('hidden');
         };
 
         window.exportStatsCSV = function () {
