@@ -1373,11 +1373,17 @@ async function executeSapManualDrRecorder() {
         return;
     }
 
+    const truck = getTruckFromCache(id);
+    const needsDoNext = !(truck && truck.sap_do_count);
+
     closeSapManualDrRecorderModal();
-    await callSapFlow(id, { sap_manual_dr_recorder: val });
+    const ok = await callSapFlow(id, { sap_manual_dr_recorder: val });
+    if (ok && needsDoNext) {
+        openSapDoCountModal(id);
+    }
 }
 
-// ---- SAP: D.O. Count Selector (1-15 with confirmation) ----
+// ---- SAP: D.O. Count Selector (1-15 — instant save, auto-opens Products) ----
 let pendingSapDoCountId = null;
 function openSapDoCountModal(id) {
     pendingSapDoCountId = id;
@@ -1412,18 +1418,16 @@ async function executeSapDoCount(count) {
     if (!pendingSapDoCountId) return;
     const id = pendingSapDoCountId;
     const truck = getTruckFromCache(id);
-    const label = truck ? `${truck.queue} (${truck.truck_number})` : `Truck #${id}`;
-
-    const confirmed = confirm(
-        `📄 Confirm Delivery Order (D.O.) Count:\n\nAre you sure this Freight Order for ${label} has ${count} D.O.(s)?\n\n(Click OK to confirm, Cancel to pick another number)`
-    );
-    if (!confirmed) return;
+    const needsProductNext = !(truck && truck.sap_product_count);
 
     closeSapDoCountModal();
-    await callSapFlow(id, { sap_do_count: count });
+    const ok = await callSapFlow(id, { sap_do_count: count });
+    if (ok && needsProductNext) {
+        openSapProductCountModal(id);
+    }
 }
 
-// ---- SAP: Product Count Selector (1-15 with confirmation) ----
+// ---- SAP: Product Count Selector (1-15 — instant save, auto-opens Initiate SAP OTC Documentation) ----
 let pendingSapProductCountId = null;
 function openSapProductCountModal(id) {
     pendingSapProductCountId = id;
@@ -1458,15 +1462,13 @@ async function executeSapProductCount(count) {
     if (!pendingSapProductCountId) return;
     const id = pendingSapProductCountId;
     const truck = getTruckFromCache(id);
-    const label = truck ? `${truck.queue} (${truck.truck_number})` : `Truck #${id}`;
-
-    const confirmed = confirm(
-        `📦 Confirm Product Count:\n\nAre you sure this Freight Order for ${label} has ${count} Product(s)?\n\n(Click OK to confirm, Cancel to pick another number)`
-    );
-    if (!confirmed) return;
+    const needsDocStartNext = !(truck && truck.sap_doc_start);
 
     closeSapProductCountModal();
-    await callSapFlow(id, { sap_product_count: count });
+    const ok = await callSapFlow(id, { sap_product_count: count });
+    if (ok && needsDocStartNext) {
+        openSapDocStartModal(id);
+    }
 }
 
 // ---- SAP: Doc Start ----
@@ -1485,6 +1487,7 @@ function openSapDocStartModal(id) {
             <div style="font-size: 15px; font-weight: 800; color: #92400e;">${escapeHtml(truck.queue)} &bull; ${escapeHtml(truck.truck_number)}</div>
             <div style="font-size: 12.5px; font-weight: 600; color: #78350f; margin-top: 4px;">Driver: ${escapeHtml(truck.driver_name)} &bull; Hauler: ${escapeHtml(truck.company || '—')}</div>
             <div style="font-size: 12px; color: #a16207; margin-top: 2px;">Load: ${escapeHtml(truck.load_type)} &rarr; ${escapeHtml(truck.destination)}</div>
+            <div style="font-size: 11.5px; font-weight: 700; color: #78350f; margin-top: 5px; padding-top: 5px; border-top: 1px dashed #fcd34d;">DR Recorder: ${escapeHtml(truck.sap_manual_dr_recorder)} &bull; ${escapeHtml(truck.sap_do_count)} D.O. &bull; ${escapeHtml(truck.sap_product_count)} Products</div>
         `;
     }
     const modal = document.getElementById('sapDocStartModal');
@@ -1640,10 +1643,17 @@ async function callSapFlow(id, fields) {
             body: JSON.stringify(fields)
         });
         const data = await res.json();
-        if (!data.success) alert('SAP update error: ' + data.error);
+        if (!data.success) {
+            alert('SAP update error: ' + data.error);
+            return false;
+        }
+        const cached = getTruckFromCache(id);
+        if (cached) Object.assign(cached, fields);
         loadTodayData();
+        return true;
     } catch (err) {
         alert('Network error: ' + err.message);
+        return false;
     }
 }
 
