@@ -1896,8 +1896,8 @@ function rankGroupRowsObjective(groupRows, periodType = 'day') {
         const sd = Math.sqrt(variance);
         const volRatio = x.weighted / maxWeighted;
         const score =
-            clampScore(99 - Math.max(0, mean - 8) * 1.1, 68, 99) * 0.30 +
-            clampScore(45 + volRatio * 54, 45, 99) * 0.25 +
+            clampScore(99 - Math.max(0, mean - 8) * 1.1, 68, 99) * 0.25 +
+            clampScore(45 + volRatio * 54, 45, 99) * 0.30 +
             clampScore(62 + sla * 0.37, 62, 99) * 0.25 +
             clampScore(98 - Math.max(0, sd - 3) * 0.85, 68, 98) * 0.10 +
             clampScore(65 + fast * 0.42, 65, 99) * 0.10;
@@ -2115,8 +2115,8 @@ function buildSapExecutiveStats(rows, honorsTally = null) {
         const expressScore = clampScore(65 + fastPct * 0.42, 65, 99);
 
         const rawOvr =
-            speedScore * 0.30 +
-            volumeScore * 0.25 +
+            speedScore * 0.25 +
+            volumeScore * 0.30 +
             slaScore * 0.25 +
             consistencyScore * 0.10 +
             expressScore * 0.10;
@@ -2233,7 +2233,7 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
 
         const cycleToday = getTodayString(15);
         const actualToday = getActualDateString();
-        const etag = `"sapstats-v${sapStatsVersion}-${range}-${cycleToday}"`;
+        const etag = `"sapstats-w2-v${sapStatsVersion}-${range}-${cycleToday}"`;
 
         res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
         res.setHeader('ETag', etag);
