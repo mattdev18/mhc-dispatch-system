@@ -1139,10 +1139,10 @@ function buildSapProgressiveWidget(truck, isAdmin) {
     if (truck.sap_product_count) {
         completedCount++;
         doneChips.push(isAdmin
-            ? `<button type="button" onclick="openSapProductCountModal(${truck.id})" title="Admin Edit Products Count" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#ecfdf5;border:1px solid #6ee7b7;color:#047857;font-weight:800;cursor:pointer;">✓ ${truck.sap_product_count} Products ✎</button>`
-            : `<span title="Products Loaded: ${truck.sap_product_count}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-weight:700;">✓ ${truck.sap_product_count} Products</span>`);
+            ? `<button type="button" onclick="openSapProductCountModal(${truck.id})" title="Admin Edit Products Count" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#fff7ed;border:1px solid #fdba74;color:#c2410c;font-weight:800;cursor:pointer;">✓ ${truck.sap_product_count} Products ✎</button>`
+            : `<span title="Products Loaded: ${truck.sap_product_count}" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;font-weight:700;">✓ ${truck.sap_product_count} Products</span>`);
     } else if (!alreadyStarted && !nextBtn) {
-        nextBtn = `<button class="btn sap-btn" style="width:100%;background:#047857;border:1.5px solid #065f46;color:#fff;font-weight:800;" onclick="openSapProductCountModal(${truck.id})" title="Step 6 of 9: Select Number of Products (1-15)">📦 Products &rarr;</button>`;
+        nextBtn = `<button class="btn sap-btn" style="width:100%;background:#ea580c;border:1.5px solid #c2410c;color:#fff;font-weight:800;" onclick="openSapProductCountModal(${truck.id})" title="Step 6 of 9: Select Number of Products (1-15)">📦 Products &rarr;</button>`;
     } else if (alreadyStarted) {
         completedCount++;
     }
@@ -1391,7 +1391,7 @@ function openSapDoCountModal(id) {
         const isSelected = Number(truck.sap_do_count) === n;
         const style = isSelected
             ? 'font-size:15px;font-weight:800;padding:11px 4px;background:#0369a1;color:#fff;border:2px solid #075985;border-radius:8px;cursor:pointer;'
-            : 'font-size:15px;font-weight:800;padding:11px 4px;background:#fff;color:#0369a1;border:1.5px solid #0369a1;border-radius:8px;cursor:pointer;';
+            : 'font-size:15px;font-weight:800;padding:11px 4px;background:#f0f9ff;color:#0369a1;border:2px solid #0369a1;border-radius:8px;cursor:pointer;';
         return `<button type="button" class="btn" style="${style}" onclick="executeSapDoCount(${n})">${n}</button>`;
     }).join('');
 
@@ -1429,13 +1429,23 @@ function openSapProductCountModal(id) {
         infoEl.innerHTML = `${escapeHtml(truck.queue)} &bull; ${escapeHtml(truck.truck_number)} (${escapeHtml(truck.sap_analyst || 'SAP')})${cur}`;
     }
 
+    const savedDoBanner = document.getElementById('sapProductSavedDoBanner');
+    if (savedDoBanner) {
+        if (truck.sap_do_count) {
+            savedDoBanner.style.display = 'flex';
+            savedDoBanner.innerHTML = `<span>✓ D.O. Count Saved: ${escapeHtml(truck.sap_do_count)} D.O.</span><span style="font-size:11px;color:#c2410c;">Now select Products ↓</span>`;
+        } else {
+            savedDoBanner.style.display = 'none';
+        }
+    }
+
     const btnContainer = document.getElementById('sapProductCountButtons');
     const nums = Array.from({ length: 15 }, (_, i) => i + 1);
     btnContainer.innerHTML = nums.map(n => {
         const isSelected = Number(truck.sap_product_count) === n;
         const style = isSelected
-            ? 'font-size:15px;font-weight:800;padding:11px 4px;background:#047857;color:#fff;border:2px solid #065f46;border-radius:8px;cursor:pointer;'
-            : 'font-size:15px;font-weight:800;padding:11px 4px;background:#fff;color:#047857;border:1.5px solid #047857;border-radius:8px;cursor:pointer;';
+            ? 'font-size:15px;font-weight:800;padding:11px 4px;background:#ea580c;color:#fff;border:2px solid #c2410c;border-radius:8px;cursor:pointer;'
+            : 'font-size:15px;font-weight:800;padding:11px 4px;background:#fff7ed;color:#c2410c;border:2px solid #ea580c;border-radius:8px;cursor:pointer;';
         return `<button type="button" class="btn" style="${style}" onclick="executeSapProductCount(${n})">${n}</button>`;
     }).join('');
 

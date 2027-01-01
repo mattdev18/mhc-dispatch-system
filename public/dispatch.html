@@ -1536,32 +1536,47 @@
 
     <!-- Modal 5B: SAP D.O. Count Selector (1-15) -->
     <div class="modal" id="sapDoCountModal">
-        <div class="modal-content" style="max-width: 440px;">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-                <span style="font-size: 24px;">📄</span>
-                <h3 style="color: #0369a1; margin: 0; font-size: 18px;" id="sapDoCountModalTitle">Select Number of D.O.</h3>
+        <div class="modal-content" style="max-width: 440px; padding: 0; overflow: hidden; border: 2px solid #0284c7;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; background: #e0f2fe; border-bottom: 1px solid #bae6fd;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 22px;">📄</span>
+                    <div>
+                        <h3 style="color: #0369a1; margin: 0; font-size: 16.5px; font-weight: 900;" id="sapDoCountModalTitle">Number of D.O. (Delivery Orders)</h3>
+                        <div id="sapDoCountTruckInfo" style="font-size: 12px; font-weight: 700; color: #075985; margin-top: 2px;"></div>
+                    </div>
+                </div>
+                <span style="padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 900; background: #0369a1; color: #ffffff; white-space: nowrap; letter-spacing: 0.4px;">STEP 1 / 2</span>
             </div>
-            <p style="color: #475569; font-size: 13.5px; margin-bottom: 14px;">Select how many Delivery Orders (D.O.) are included in this Freight Order:</p>
-            <div id="sapDoCountTruckInfo" style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;color:#0369a1;text-align:center;margin-bottom:14px;"></div>
-            <div id="sapDoCountButtons" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:18px;"></div>
-            <div style="display: flex; justify-content: flex-end;">
-                <button type="button" class="btn btn-secondary" onclick="closeSapDoCountModal()">Cancel</button>
+            <div style="padding: 16px 18px 18px;">
+                <p style="color: #475569; font-size: 13px; margin: 0 0 12px; font-weight: 600;">Tap how many Delivery Orders (D.O.) are included in this Freight Order:</p>
+                <div id="sapDoCountButtons" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:16px;"></div>
+                <div style="display: flex; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeSapDoCountModal()">Cancel</button>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Modal 5C: SAP Product Count Selector (1-15) -->
+    <!-- Modal 5C: SAP Product Count Selector (1-15 — Warm Sunset Orange Contrast) -->
     <div class="modal" id="sapProductCountModal">
-        <div class="modal-content" style="max-width: 440px;">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-                <span style="font-size: 24px;">📦</span>
-                <h3 style="color: #047857; margin: 0; font-size: 18px;" id="sapProductCountModalTitle">Select Number of Products</h3>
+        <div class="modal-content" style="max-width: 440px; padding: 0; overflow: hidden; border: 2px solid #ea580c;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; background: #ffedd5; border-bottom: 1px solid #fed7aa;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 22px;">📦</span>
+                    <div>
+                        <h3 style="color: #c2410c; margin: 0; font-size: 16.5px; font-weight: 900;" id="sapProductCountModalTitle">Number of Products (Total SKUs)</h3>
+                        <div id="sapProductCountTruckInfo" style="font-size: 12px; font-weight: 700; color: #9a3412; margin-top: 2px;"></div>
+                    </div>
+                </div>
+                <span style="padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 900; background: #ea580c; color: #ffffff; white-space: nowrap; letter-spacing: 0.4px;">STEP 2 / 2</span>
             </div>
-            <p style="color: #475569; font-size: 13.5px; margin-bottom: 14px;">Select how many Products / line items are loaded on this Freight Order:</p>
-            <div id="sapProductCountTruckInfo" style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;color:#047857;text-align:center;margin-bottom:14px;"></div>
-            <div id="sapProductCountButtons" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:18px;"></div>
-            <div style="display: flex; justify-content: flex-end;">
-                <button type="button" class="btn btn-secondary" onclick="closeSapProductCountModal()">Cancel</button>
+            <div style="padding: 14px 18px 18px;">
+                <div id="sapProductSavedDoBanner" style="display:none; background:#ecfdf5; border:1px solid #86efac; border-radius:8px; padding:8px 11px; margin-bottom:12px; font-size:12px; font-weight:800; color:#166534; align-items:center; justify-content:space-between; gap:8px;"></div>
+                <p style="color: #475569; font-size: 13px; margin: 0 0 12px; font-weight: 600;">Tap how many total Products / SKUs are loaded on this truck:</p>
+                <div id="sapProductCountButtons" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:16px;"></div>
+                <div style="display: flex; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeSapProductCountModal()">Cancel</button>
+                </div>
             </div>
         </div>
     </div>
