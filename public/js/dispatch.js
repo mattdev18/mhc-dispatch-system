@@ -1500,7 +1500,11 @@ async function executeSapDocStart() {
     if (!pendingSapDocStartId) return;
     const id = pendingSapDocStartId;
     closeSapDocStartModal();
-    await callSapFlow(id, { sap_doc_start: getCurrentTimeString() });
+    const ok = await callSapFlow(id, { sap_doc_start: getCurrentTimeString() });
+    if (ok) {
+        localSapDocStartMs[id] = Date.now();
+        delete lastSapDocEndAlarmState[id];
+    }
 }
 
 // ---- SAP: Doc End ----
@@ -2367,9 +2371,15 @@ setInterval(checkPendingRunnerReminders, 15 * 1000);
 // 100% Client-Side in RAM — Zero Extra Bandwidth / Zero DB Queries
 // =============================================================
 const lastSapDocEndAlarmState = {}; // truckId -> { level: 1|2, shownAt: ms }
+const localSapDocStartMs = {}; // truckId -> exact Date.now() when Document Start was clicked in this session
 
-function parseSapTimeToTodayMs(timeStr, fallbackDateStr) {
+function parseSapTimeToTodayMs(timeStr, truck) {
     if (!timeStr) return null;
+    const now = Date.now();
+    if (truck && truck.id && localSapDocStartMs[truck.id]) {
+        return localSapDocStartMs[truck.id];
+    }
+
     const m = String(timeStr).trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
     if (!m) return null;
     let hh = parseInt(m[1], 10);
@@ -2379,14 +2389,30 @@ function parseSapTimeToTodayMs(timeStr, fallbackDateStr) {
     if (ampm === 'PM' && hh < 12) hh += 12;
     if (ampm === 'AM' && hh === 12) hh = 0;
 
-    const phtToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
-    const datePart = (fallbackDateStr && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDateStr)) ? fallbackDateStr : phtToday;
-    let ms = Date.parse(`${datePart}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}+08:00`);
+    // Anchor on CURRENT PHT calendar date (not truck.date, because evening-shift trucks registered
+    // before midnight often start SAP documentation after 12:00 AM the next day!)
+    const phtToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date(now));
+    const hhStr = String(hh).padStart(2, '0');
+    const mmStr = String(mm).padStart(2, '0');
+    const ssStr = String(ss).padStart(2, '0');
+    let ms = Date.parse(`${phtToday}T${hhStr}:${mmStr}:${ssStr}+08:00`);
     if (Number.isNaN(ms)) return null;
+
     // Handle midnight wrap (e.g. started 11:45 PM, checked at 12:50 AM next day)
-    if (ms > Date.now() + 5 * 60 * 1000) {
+    if (ms > now + 5 * 60 * 1000) {
         ms -= 24 * 60 * 60 * 1000;
     }
+
+    // Document Start can never occur before the truck's arrival_timestamp
+    const arrivalStr = truck && (truck.arrival_timestamp || truck.created_at);
+    if (arrivalStr) {
+        const arrivalMs = Date.parse(arrivalStr);
+        if (!Number.isNaN(arrivalMs) && ms < arrivalMs - 5 * 60 * 1000) {
+            const plusDay = ms + 24 * 60 * 60 * 1000;
+            ms = (plusDay <= now + 5 * 60 * 1000) ? plusDay : arrivalMs;
+        }
+    }
+
     return ms;
 }
 
@@ -2481,7 +2507,7 @@ function check1HourOverdueSapDocEnd() {
     (todayTrucks || []).forEach(t => {
         if (t.status === 'Departed' || t.status === 'Cancelled' || !!t.departed_time) return;
         if (!t.sap_doc_start || t.sap_doc_end) return;
-        const startMs = parseSapTimeToTodayMs(t.sap_doc_start, t.date);
+        const startMs = parseSapTimeToTodayMs(t.sap_doc_start, t);
         if (!startMs) return;
         const diffMins = Math.floor((now - startMs) / 60000);
         if (diffMins >= ONE_HOUR_MINS) {
