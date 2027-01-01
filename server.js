@@ -1815,7 +1815,7 @@ function clampScore(val, min = 40, max = 99) {
 
 // Determine Freight Order complexity strictly from logged D.O. & Product counts (1-15)
 // using combined Load Index = (D.O. * 2) + Products:
-//   Light (1-4) -> <= 7m | Standard (5-8) -> <= 10m | Medium (9-17) -> <= 15m | Heavy (18+) -> <= 25m
+//   Light (1-4) -> <= 7m | Standard (5-8) -> <= 17m | Medium (9-17) -> <= 25m | Heavy (18+) -> <= 35m
 // Older records without D.O./Product counts use the neutral 15m baseline.
 function classifyFreightOrderComplexity(row) {
     const doCnt = Number(row.sap_do_count) || 0;
@@ -1826,13 +1826,13 @@ function classifyFreightOrderComplexity(row) {
         const effProd = prodCnt || 1;
         const loadIndex = (effDo * 2) + effProd;
         if (loadIndex >= 18) {
-            return { tier: 'heavy', onTimeTarget: 25.0, fastTarget: 15.0, weight: 1.5 };
+            return { tier: 'heavy', onTimeTarget: 35.0, fastTarget: 20.0, weight: 1.5 };
         }
         if (loadIndex >= 9) {
-            return { tier: 'medium', onTimeTarget: 15.0, fastTarget: 10.0, weight: 1.25 };
+            return { tier: 'medium', onTimeTarget: 25.0, fastTarget: 15.0, weight: 1.25 };
         }
         if (loadIndex >= 5) {
-            return { tier: 'standard', onTimeTarget: 10.0, fastTarget: 7.0, weight: 1.1 };
+            return { tier: 'standard', onTimeTarget: 17.0, fastTarget: 10.0, weight: 1.1 };
         }
         return { tier: 'light', onTimeTarget: 7.0, fastTarget: 5.0, weight: 1.0 };
     }
@@ -2233,7 +2233,7 @@ app.get('/api/sap-stats', requireAuth, async (req, res) => {
 
         const cycleToday = getTodayString(15);
         const actualToday = getActualDateString();
-        const etag = `"sapstats-w2-v${sapStatsVersion}-${range}-${cycleToday}"`;
+        const etag = `"sapstats-w3-v${sapStatsVersion}-${range}-${cycleToday}"`;
 
         res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
         res.setHeader('ETag', etag);
