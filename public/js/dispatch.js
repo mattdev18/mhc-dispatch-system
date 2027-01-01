@@ -1373,13 +1373,6 @@ async function executeSapManualDrRecorder() {
         return;
     }
 
-    const truck = getTruckFromCache(id);
-    const label = truck ? `${truck.queue} (${truck.truck_number})` : `Truck #${id}`;
-    const confirmed = confirm(
-        `📝 Confirm Recorder (Manual DR):\n\nAre you sure "${val}" is the actual Recorder written on the Manual DR for ${label}?\n\n(Click OK to confirm, Cancel to edit)`
-    );
-    if (!confirmed) return;
-
     closeSapManualDrRecorderModal();
     await callSapFlow(id, { sap_manual_dr_recorder: val });
 }
