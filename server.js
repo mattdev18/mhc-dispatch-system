@@ -159,7 +159,14 @@ app.use(express.static(path.join(__dirname, 'public'), {
     maxAge: 0,
     etag: true,
     setHeaders: (res, filePath) => {
-        if (filePath.endsWith('.js') || filePath.endsWith('.html') || filePath.endsWith('.css')) {
+        if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
+            const origUrl = (res.req && res.req.originalUrl) || '';
+            if (/[?&]v=[^&]+/.test(origUrl)) {
+                res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+            } else {
+                res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+            }
+        } else if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         } else if (/\.(png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|m4a|woff2?)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
