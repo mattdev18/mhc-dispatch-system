@@ -11,6 +11,7 @@
 
 body {
     min-height: 100vh;
+    overflow-x: hidden;
     color: #1e293b;
     background-color: #0d4a2b;
     background-image: 
@@ -625,6 +626,20 @@ tr:hover {
         padding: 2px 6px !important;
         gap: 5px !important;
         border-radius: 6px !important;
+        max-width: 100% !important;
+    }
+
+    #authUserBox span {
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        max-width: 62vw !important;
+        font-size: 10.5px !important;
+    }
+
+    #headerNotifDropdown {
+        width: min(320px, calc(100vw - 20px)) !important;
+        right: -4px !important;
     }
 
     #authUserBox button {

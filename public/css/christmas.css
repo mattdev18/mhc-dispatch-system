@@ -25,25 +25,28 @@
    ANIMATED FLYING SANTA & GALLOPING REINDEER (CSS ONLY)
    ======================================================== */
 .flying-santa-track {
+  --caravan-w: 760px;
+  --caravan-h: 120px;
   position: fixed;
-  top: 18px;
+  top: 10px;
   left: 0;
   width: 100%;
-  height: 125px;
+  height: 132px;
   pointer-events: none;
   z-index: 1005;
-  overflow: visible;
+  overflow: hidden;
 }
 .flying-caravan {
-  width: 760px;
-  height: 120px;
+  width: var(--caravan-w);
+  height: var(--caravan-h);
   position: absolute;
-  animation: flyAcross 18s linear infinite;
+  animation: flyAcross 24s linear infinite;
   animation-delay: -3.5s;
 }
 .flying-caravan-svg {
   width: 100%;
   height: 100%;
+  overflow: visible;
   filter: drop-shadow(0 8px 12px rgba(0,0,0,0.5));
 }
 @keyframes flyAcross {
@@ -218,12 +221,56 @@ header {
   overflow: visible !important;
 }
 
-/* NEW YEAR BANNER: longer fly-across so the full trailing banner clears the viewport */
-.flying-caravan { animation-duration: 24s; }
+/* NEW YEAR BANNER: responsive fly-across so the full trailing banner clears every viewport */
 @keyframes flyAcross {
-  0%   { transform: translateX(-760px) translateY(8px); opacity: 0; }
+  0%   { transform: translateX(calc(-1 * var(--caravan-w))) translateY(4px); opacity: 0; }
   5%   { opacity: 1; }
-  50%  { transform: translateX(45vw) translateY(-4px); opacity: 1; }
+  50%  { transform: translateX(calc(50vw - var(--caravan-w) * 0.45)) translateY(-3px); opacity: 1; }
   95%  { opacity: 1; }
-  100% { transform: translateX(calc(100vw + 680px)) translateY(12px); opacity: 0; }
+  100% { transform: translateX(calc(100vw + var(--caravan-w) * 0.92)) translateY(6px); opacity: 0; }
+}
+
+@media (max-width: 1024px) {
+  .flying-santa-track {
+    --caravan-w: 520px;
+    --caravan-h: 82px;
+    top: 6px;
+    height: 92px;
+  }
+  .flying-caravan {
+    animation-duration: 20s;
+  }
+}
+
+@media (max-width: 768px) {
+  .flying-santa-track {
+    --caravan-w: 340px;
+    --caravan-h: 54px;
+    top: 2px;
+    height: 60px;
+  }
+  .flying-caravan {
+    animation-duration: 16s;
+  }
+  header {
+    padding-top: 44px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    padding-bottom: 8px !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .flying-santa-track {
+    --caravan-w: 280px;
+    --caravan-h: 44px;
+    top: 2px;
+    height: 50px;
+  }
+  .flying-caravan {
+    animation-duration: 15s;
+  }
+  header {
+    padding-top: 40px !important;
+  }
 }

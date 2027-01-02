@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gate Registration - May Harvest Corporation</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/christmas.css?v=20270102">
+    <link rel="stylesheet" href="/css/style.css?v=20270103">
+    <link rel="stylesheet" href="/css/christmas.css?v=20270103">
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/auth.js"></script>
 </head>
@@ -1413,10 +1413,10 @@
   }
   requestAnimationFrame(wave);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  var c = document.createElement('canvas'), x = c.getContext('2d'), W, H, P = [], R = [], turn = 0, lastShow = -29000, lastSmall = 0;
+  var c = document.createElement('canvas'), x = c.getContext('2d'), W, H, isMobile = false, P = [], R = [], turn = 0, lastShow = -28200, lastSmall = 0;
   c.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:1004';
   document.body.appendChild(c);
-  function size() { W = c.width = innerWidth; H = c.height = Math.min(innerHeight, 400); }
+  function size() { W = c.width = innerWidth; isMobile = W < 640; H = c.height = Math.min(innerHeight, isMobile ? 220 : 400); }
   addEventListener('resize', size); size();
   function getTextZone() {
     var hdr = document.querySelector('header');
@@ -1426,28 +1426,33 @@
       var br = hdr.querySelector('.header-right');
       var top = Math.max(4, hr.top + 6);
       var bot = hr.bottom - 10;
+      if (W <= 768) {
+        var stripBot = Math.min(bot, Math.max(36, hr.top + (W <= 420 ? 38 : 42)));
+        return { cx: W / 2, cy: (top + stripBot) / 2, w: Math.max(180, W - 18), h: Math.max(24, stripBot - top) };
+      }
       if (bot - top >= 44) {
         if (bl && br) {
           var l = bl.getBoundingClientRect().right + 16;
           var r = br.getBoundingClientRect().left - 16;
           if (r - l >= 180) return { cx: (l + r) / 2, cy: (top + bot) / 2, w: r - l, h: bot - top };
         }
-        return { cx: W / 2, cy: (top + bot) / 2, w: Math.max(200, W - 32), h: bot - top };
+        var tabletBot = Math.min(bot, Math.max(38, hr.top + 38));
+        return { cx: W / 2, cy: (top + tabletBot) / 2, w: Math.max(200, W - 28), h: Math.max(26, tabletBot - top) };
       }
     }
-    return { cx: W / 2, cy: Math.max(44, H * 0.14), w: Math.max(200, W - 32), h: 72 };
+    return { cx: W / 2, cy: isMobile ? 22 : Math.max(44, H * 0.14), w: Math.max(180, W - 24), h: isMobile ? 30 : 72 };
   }
   function words(text, maxW, maxH) {
     var o = document.createElement('canvas'), g = o.getContext('2d');
-    var fs = Math.min(72, Math.max(20, maxH * 0.92));
+    var fs = Math.min(72, Math.max(18, maxH * 0.92));
     g.font = '900 ' + fs + 'px Arial';
     var tw = g.measureText(text).width;
-    if (tw > maxW * 0.94) fs = Math.max(18, fs * (maxW * 0.94) / tw);
+    if (tw > maxW * 0.94) fs = Math.max(14, fs * (maxW * 0.94) / tw);
     g.font = '900 ' + fs + 'px Arial';
     tw = g.measureText(text).width;
     var w = o.width = Math.ceil(tw + 12), h = o.height = Math.ceil(fs * 1.35), pts = [];
     g.font = '900 ' + fs + 'px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2);
-    var d = g.getImageData(0, 0, w, h).data, step = Math.max(2, Math.round(fs / 22));
+    var d = g.getImageData(0, 0, w, h).data, step = Math.max(2, Math.round(fs / (fs < 34 ? 16 : 22)));
     for (var j = 0; j < h; j += step) for (var i = 0; i < w; i += step)
       if (d[(j * w + i) * 4 + 3] > 128) pts.push([i - w / 2, j - h / 2]);
     return pts;
@@ -1503,7 +1508,7 @@
       var gold = turn++ % 2 === 1, z = getTextZone();
       launch(z.cx, z.cy, words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR', z.w, z.h), gold, z.w); lastShow = t;
     }
-    if (t - lastSmall > 700) { launch(Math.random() * W, 40 + Math.random() * H * 0.45); lastSmall = t; }
+    if (t - lastSmall > (isMobile ? 1100 : 700)) { launch(Math.random() * W, (isMobile ? 22 : 40) + Math.random() * H * 0.45); lastSmall = t; }
     R = R.filter(function (r) {
       r.y += (r.ty - r.y) * (r.shape ? 0.035 : 0.07) - 1;
       x.fillStyle = '#fff3c4'; var k = r.shape ? 2.4 : 1; x.fillRect(r.x - 1.5 * k + Math.random(), r.y, 3 * k, 9 * k);
@@ -1523,7 +1528,7 @@
         kids.push(p);
         return false;
       }
-      var tw = Math.random() < 0.08, s = tw ? 4 : 2.6;
+      var tw = Math.random() < 0.08, s = isMobile ? (tw ? 3.2 : 2.1) : (tw ? 4 : 2.6);
       x.fillStyle = 'hsla(' + p.hue + ',100%,' + (tw ? 92 : 63) + '%,' + p.life + ')';
       x.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       return true;
