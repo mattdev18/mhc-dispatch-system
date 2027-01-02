@@ -776,7 +776,9 @@ function isSystemNonComplianceRemark(remarks) {
     const r = String(remarks).toLowerCase();
     return r.includes('dispatcher / warehouse did not use the system') ||
            r.includes('sap otc did not use the system') ||
-           r.includes('warehouse recorder did not use the system');
+           r.includes('warehouse recorder did not use the system') ||
+           r.includes('procedural non-compliance') ||
+           r.includes('failed to follow step-by-step dispatch workflow');
 }
 
 function formatDurationMins(diff) {
