@@ -163,18 +163,23 @@ function renderReportTable(trucks) {
 
         const loadDurText = calcLoadingDurationText(t);
         const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
-        const sapDurStyle = sapDurInfo.text
-            ? `color:${sapDurInfo.color};font-weight:800;${sapDurInfo.bg ? `background:${sapDurInfo.bg};` : ''}`
-            : 'color:#94a3b8;font-weight:600;';
+        const isNonCompliance = isSystemNonComplianceRemark(t.remarks);
+        const rowStyle = isNonCompliance ? ' style="background:#fef2f2;color:#dc2626;"' : '';
+        const sapDurStyle = isNonCompliance
+            ? 'color:#dc2626;font-weight:800;'
+            : (sapDurInfo.text
+                ? `color:${sapDurInfo.color};font-weight:800;${sapDurInfo.bg ? `background:${sapDurInfo.bg};` : ''}`
+                : 'color:#94a3b8;font-weight:600;');
+        const cTxt = (normal) => isNonCompliance ? 'color:#dc2626;' : normal;
 
         return `
-            <tr>
+            <tr${rowStyle}>
                 <td><strong>${escapeHtml(t.queue)}</strong></td>
                 <td>${dateBadge}</td>
-                <td style="font-weight: 700; color: #0f172a;">${escapeHtml(t.truck_number)}</td>
+                <td style="font-weight: 700; ${cTxt('color: #0f172a;')}">${escapeHtml(t.truck_number)}</td>
                 <td>${escapeHtml(t.driver_name)}</td>
-                <td style="color: #0369a1; font-weight: 700;">${escapeHtml(t.warehouse_recorder || '—')}</td>
-                <td style="color: #7c3aed; font-weight: 700;">${escapeHtml(t.sap_manual_dr_recorder || '—')}</td>
+                <td style="${cTxt('color: #0369a1;')} font-weight: 700;">${escapeHtml(t.warehouse_recorder || '—')}</td>
+                <td style="${cTxt('color: #7c3aed;')} font-weight: 700;">${escapeHtml(t.sap_manual_dr_recorder || '—')}</td>
                 <td>${escapeHtml(t.company || '—')}</td>
                 <td>${escapeHtml(t.load_type)}</td>
                 <td>${escapeHtml(t.destination)}</td>
@@ -184,15 +189,15 @@ function renderReportTable(trucks) {
                 <td>${escapeHtml(t.called_time || '—')}</td>
                 <td>${escapeHtml(t.loading_time || '—')}</td>
                 <td>${escapeHtml(t.completed_time || '—')}</td>
-                <td style="color:#047857;font-weight:800;">${escapeHtml(loadDurText || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_sap || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_received_from_warehouse || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_start || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_doc_end || '—')}</td>
+                <td style="${cTxt('color:#047857;')}font-weight:800;">${escapeHtml(loadDurText || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.doc_transfer_to_sap || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.doc_received_from_warehouse || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.sap_doc_start || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.sap_doc_end || '—')}</td>
                 <td style="${sapDurStyle}">${escapeHtml(sapDurInfo.text || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.remarks || '—')}</td>
-                <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_warehouse || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:${isNonCompliance ? '800' : '600'};">${escapeHtml(t.remarks || '—')}</td>
+                <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.doc_transfer_to_warehouse || '—')}</td>
                 <td>${escapeHtml(t.departed_time || '—')}</td>
                 <td><span class="badge badge-${(t.status || '').toLowerCase()}">${escapeHtml(t.status)}</span>${reasonHtml}</td>
             </tr>
@@ -434,6 +439,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
         const isAlt = (idx % 2 === 1);
         const loadDurText = calcLoadingDurationText(t);
         const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
+        const isNonCompliance = isSystemNonComplianceRemark(t.remarks);
 
         const vals = [
             t.queue || '',
@@ -466,7 +472,13 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
 
         const cellsXml = vals.map((val, cIdx) => {
             let sId;
-            if (cIdx === 0) sId = isAlt ? 15 : 14;             // Queue (bold center)
+            if (isNonCompliance) {
+                // Full-row red highlight (Queue # through Remarks) for non-system compliance records
+                if (cIdx === 0 || cIdx === 18 || cIdx === 24) sId = 28;        // Red Bold Center
+                else if (cIdx === 2 || cIdx === 4 || cIdx === 5 || cIdx === 25) sId = 29; // Red Bold Left
+                else if (centerCols.has(cIdx)) sId = 27;                       // Red Regular Center
+                else sId = 26;                                                 // Red Regular Left
+            } else if (cIdx === 0) sId = isAlt ? 15 : 14;      // Queue (bold center)
             else if (cIdx === 2) sId = isAlt ? 17 : 16;        // Plate (bold left)
             else if (cIdx === 4) sId = isAlt ? 19 : 18;        // WH Recorder (MHC green bold)
             else if (cIdx === 5) sId = isAlt ? 21 : 20;        // Manual DR Recorder (purple bold)
@@ -488,7 +500,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
 
     const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="11">
+  <fonts count="12">
     <font><sz val="9"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
     <font><b/><sz val="9"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
     <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
@@ -500,6 +512,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
     <font><b/><sz val="9"/><color rgb="FF047857"/><name val="Calibri"/></font>
     <font><b/><sz val="9"/><color rgb="FF7C3AED"/><name val="Calibri"/></font>
     <font><b/><sz val="9"/><color rgb="FFDC2626"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FFDC2626"/><name val="Calibri"/></font>
   </fonts>
   <fills count="12">
     <fill><patternFill patternType="none"/></fill>
@@ -525,7 +538,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="26">
+  <cellXfs count="30">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="6" fillId="2" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="2" fillId="4" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
@@ -552,6 +565,10 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
     <xf numFmtId="0" fontId="8" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="9" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="10" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="11" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="11" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="10" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="10" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
   </cellXfs>
   <cellStyles count="1">
     <cellStyle name="Normal" xfId="0" builtinId="0"/>
@@ -752,6 +769,14 @@ function exportCSV() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+}
+
+function isSystemNonComplianceRemark(remarks) {
+    if (!remarks) return false;
+    const r = String(remarks).toLowerCase();
+    return r.includes('dispatcher / warehouse did not use the system') ||
+           r.includes('sap otc did not use the system') ||
+           r.includes('warehouse recorder did not use the system');
 }
 
 function formatDurationMins(diff) {
