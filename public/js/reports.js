@@ -161,10 +161,15 @@ function renderReportTable(trucks) {
             ? `<br><small style="color: #ef4444; font-size: 10px; display: block; margin-top: 2px;">Reason: ${escapeHtml(t.cancellation_reason)}</small>`
             : '';
 
-        const loadDurText = calcLoadingDurationText(t);
+        const loadDurInfo = calcLoadingDurationInfo(t);
         const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
         const isNonCompliance = isSystemNonComplianceRemark(t.remarks);
         const rowStyle = isNonCompliance ? ' style="background:#fef2f2;color:#dc2626;"' : '';
+        const loadDurStyle = isNonCompliance
+            ? 'color:#dc2626;font-weight:800;'
+            : (loadDurInfo.text
+                ? `color:${loadDurInfo.color};font-weight:800;${loadDurInfo.bg ? `background:${loadDurInfo.bg};` : ''}`
+                : 'color:#94a3b8;font-weight:600;');
         const sapDurStyle = isNonCompliance
             ? 'color:#dc2626;font-weight:800;'
             : (sapDurInfo.text
@@ -189,7 +194,7 @@ function renderReportTable(trucks) {
                 <td>${escapeHtml(t.called_time || '—')}</td>
                 <td>${escapeHtml(t.loading_time || '—')}</td>
                 <td>${escapeHtml(t.completed_time || '—')}</td>
-                <td style="${cTxt('color:#047857;')}font-weight:800;">${escapeHtml(loadDurText || '—')}</td>
+                <td style="${loadDurStyle}">${escapeHtml(loadDurInfo.text || '—')}</td>
                 <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.doc_transfer_to_sap || '—')}</td>
                 <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.doc_received_from_warehouse || '—')}</td>
                 <td style="${cTxt('color:#60a5fa;')}font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
@@ -437,7 +442,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
     const dataRowsXml = trucks.map((t, idx) => {
         const rNum = headerRowNum + 1 + idx;
         const isAlt = (idx % 2 === 1);
-        const loadDurText = calcLoadingDurationText(t);
+        const loadDurInfo = calcLoadingDurationInfo(t);
         const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
         const isNonCompliance = isSystemNonComplianceRemark(t.remarks);
 
@@ -460,7 +465,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
             t.call_count ? `${t.call_count}x` : '1x',
             t.loading_time || '',
             t.completed_time || '',
-            loadDurText || '',
+            loadDurInfo.text || '',
             t.doc_transfer_to_sap || '',
             t.doc_received_from_warehouse || '',
             t.sap_analyst || '',
@@ -482,8 +487,11 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
             else if (cIdx === 2) sId = isAlt ? 17 : 16;        // Plate (bold left)
             else if (cIdx === 4) sId = isAlt ? 19 : 18;        // WH Recorder (MHC green bold)
             else if (cIdx === 5) sId = isAlt ? 21 : 20;        // Manual DR Recorder (purple bold)
-            else if (cIdx === 18) sId = isAlt ? 23 : 22;       // Total Loading Time Duration (emerald bold center)
-            else if (cIdx === 24) {                            // SAP Duration 3-tier color coding
+            else if (cIdx === 18) {                            // Total Loading Time Duration: <=2m purple, >=90m (1h30m) red, normal green
+                if (loadDurInfo.mins !== null && loadDurInfo.mins <= 2) sId = 24;
+                else if (loadDurInfo.mins !== null && loadDurInfo.mins >= 90) sId = 25;
+                else sId = isAlt ? 23 : 22;
+            } else if (cIdx === 24) {                          // SAP Duration 3-tier color coding
                 if (sapDurInfo.mins !== null && sapDurInfo.mins < 1) sId = 24;
                 else if (sapDurInfo.mins !== null && sapDurInfo.mins >= 60) sId = 25;
                 else sId = isAlt ? 23 : 22;
@@ -798,21 +806,44 @@ function formatDurationMins(diff) {
     return `${hrs} ${hrLabel} ${remMins} ${minLabel}`;
 }
 
-function calcLoadingDurationText(t) {
-    if (!t) return '';
+function calcLoadingDurationInfo(t) {
+    const empty = { text: '', mins: null, color: '#047857', bg: '' };
+    if (!t) return empty;
+    let diffMins = null;
     // Prefer exact ISO timestamps when available (accurate even across midnight)
     if (t.loading_timestamp && t.completed_timestamp) {
         const sMs = Date.parse(t.loading_timestamp);
         const eMs = Date.parse(t.completed_timestamp);
         if (!Number.isNaN(sMs) && !Number.isNaN(eMs) && eMs >= sMs) {
-            const diffMins = (eMs - sMs) / 60000;
-            if (diffMins < 2880) return formatDurationMins(diffMins);
+            const d = (eMs - sMs) / 60000;
+            if (d < 2880) diffMins = d;
         }
     }
     // Fallback to Loading Time -> Completed Time clock strings
-    if (!t.loading_time || !t.completed_time) return '';
-    const info = calcSapDurationInfo(t.loading_time, t.completed_time);
-    return info.text;
+    if (diffMins === null && t.loading_time && t.completed_time) {
+        const info = calcSapDurationInfo(t.loading_time, t.completed_time);
+        if (info.mins !== null) diffMins = info.mins;
+    }
+    if (diffMins === null) return empty;
+
+    // 3-tier Loading Duration color coding:
+    // <= 2 mins (under 1 min up to 2 mins): Purple (suspiciously fast / back-to-back click)
+    // >= 90 mins (1 hr 30 mins and up): Red (slow / extended loading)
+    // > 2 mins to < 90 mins: Emerald Green (normal loading window)
+    let color = '#047857';
+    let bg = '';
+    if (diffMins <= 2) {
+        color = '#7c3aed';
+        bg = '#f5f3ff';
+    } else if (diffMins >= 90) {
+        color = '#dc2626';
+        bg = '#fef2f2';
+    }
+    return { text: formatDurationMins(diffMins), mins: diffMins, color, bg };
+}
+
+function calcLoadingDurationText(t) {
+    return calcLoadingDurationInfo(t).text;
 }
 
 function calcSapDurationInfo(startStr, endStr) {
