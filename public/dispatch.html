@@ -2267,7 +2267,7 @@
   function size() { W = c.width = innerWidth; H = c.height = Math.min(innerHeight, 400); }
   addEventListener('resize', size); size();
   function words(text) {
-    var o = document.createElement('canvas'), g = o.getContext('2d'), fs = Math.min(96, W / (text.length * 0.74));
+    var o = document.createElement('canvas'), g = o.getContext('2d'), fs = Math.min(72, W / (text.length * 0.74));
     var w = o.width = Math.ceil(fs * text.length), h = o.height = Math.ceil(fs * 1.4), pts = [];
     g.font = '900 ' + fs + 'px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2);
     var d = g.getImageData(0, 0, w, h).data, step = Math.max(3, Math.round(fs / 20));
@@ -2323,7 +2323,7 @@
     x.globalCompositeOperation = 'lighter';
     if (t - lastShow > 30000) {
       var gold = turn++ % 2 === 1;
-      launch(W / 2, H * 0.55, words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR'), gold); lastShow = t;
+      launch(W / 2, Math.max(48, H * 0.145), words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR'), gold); lastShow = t;
     }
     if (t - lastSmall > 700) { launch(Math.random() * W, 40 + Math.random() * H * 0.45); lastSmall = t; }
     R = R.filter(function (r) {
