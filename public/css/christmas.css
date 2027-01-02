@@ -77,7 +77,7 @@
 .reindeer-bound {
   transform-box: fill-box;
   transform-origin: center center;
-  animation: boundHop 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: boundHop 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   will-change: transform;
 }
 @keyframes boundHop {
@@ -99,7 +99,7 @@
 /* FRONT LEGS (paired reach forward together, slight V-split like reference):
    0% = far leg reaches forward-up, near leg extends down-forward */
 .leg-front-near {
-  animation: gallopFrontNear 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: gallopFrontNear 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopFrontNear {
   0%   { transform: rotate(4deg); }
@@ -110,7 +110,7 @@
 }
 
 .leg-front-far {
-  animation: gallopFrontFar 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: gallopFrontFar 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopFrontFar {
   0%   { transform: rotate(-16deg) translateY(-1px); }
@@ -123,7 +123,7 @@
 /* HIND LEGS (paired spring kick back together, coiled gather underneath):
    0% = powerful push-off extended back behind tail */
 .leg-back-near {
-  animation: gallopBackNear 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: gallopBackNear 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopBackNear {
   0%   { transform: rotate(18deg); }
@@ -134,7 +134,7 @@
 }
 
 .leg-back-far {
-  animation: gallopBackFar 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: gallopBackFar 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopBackFar {
   0%   { transform: rotate(6deg); }
@@ -149,19 +149,19 @@ g[transform*="translate(515"] .reindeer-bound,
 g[transform*="translate(515"] .leg-front-near,
 g[transform*="translate(515"] .leg-front-far,
 g[transform*="translate(515"] .leg-back-near,
-g[transform*="translate(515"] .leg-back-far { animation-delay: -0.15s; }
+g[transform*="translate(515"] .leg-back-far { animation-delay: -0.30s; }
 
 g[transform*="translate(370"] .reindeer-bound,
 g[transform*="translate(370"] .leg-front-near,
 g[transform*="translate(370"] .leg-front-far,
 g[transform*="translate(370"] .leg-back-near,
-g[transform*="translate(370"] .leg-back-far { animation-delay: -0.31s; }
+g[transform*="translate(370"] .leg-back-far { animation-delay: -0.60s; }
 
 g[transform*="translate(225"] .reindeer-bound,
 g[transform*="translate(225"] .leg-front-near,
 g[transform*="translate(225"] .leg-front-far,
 g[transform*="translate(225"] .leg-back-near,
-g[transform*="translate(225"] .leg-back-far { animation-delay: -0.46s; }
+g[transform*="translate(225"] .leg-back-far { animation-delay: -0.90s; }
 
 /* RUDOLPH GLOWING RED NOSE */
 .rudolph-glow {
