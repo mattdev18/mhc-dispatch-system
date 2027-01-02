@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gate Registration - May Harvest Corporation</title>
     <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/christmas.css?v=20261126">
+    <link rel="stylesheet" href="/css/christmas.css?v=20270102">
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/auth.js"></script>
 </head>
@@ -26,6 +26,22 @@
 <div class="flying-santa-track">
   <div class="flying-caravan">
     <svg viewBox="0 -35 800 155" class="flying-caravan-svg" style="overflow: visible;">
+      <!-- NEW YEAR BANNER: nakatali sa likod ng sleigh -->
+      <g class="ny-banner">
+        <defs>
+          <linearGradient id="nyCloth" gradientUnits="userSpaceOnUse" x1="-690" x2="-30" y1="0" y2="0" spreadMethod="reflect">
+            <stop offset="0" stop-color="#7f1018"/><stop offset=".25" stop-color="#e11d2e"/><stop offset=".4" stop-color="#ff6b5e"/><stop offset=".55" stop-color="#c3121f"/><stop offset=".8" stop-color="#8f0f1a"/><stop offset="1" stop-color="#d91a2a"/>
+          </linearGradient>
+        </defs>
+        <path id="nyRope" stroke="#facc15" stroke-width="2.5" fill="none"/>
+        <path id="nyEdge" stroke="#facc15" stroke-width="60" fill="none"/>
+        <path id="nyWave" stroke="url(#nyCloth)" stroke-width="52" fill="none"/>
+        <path id="nyTop" stroke="#fff7c2" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 22" fill="none"/>
+        <path id="nyBottom" stroke="#fff7c2" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 22" fill="none"/>
+        <text font-family="'Segoe UI',Arial,sans-serif" font-size="25" font-weight="900" fill="#fff" stroke="#5c0a10" stroke-width="3" paint-order="stroke">
+          <textPath href="#nyWave" startOffset="50%" text-anchor="middle" dominant-baseline="central">✨ HAPPY NEW YEAR MHC FAMILY! WELCOME 2027! 🎉</textPath>
+        </text>
+      </g>
       <defs>
         <clipPath id="deluxeFaceClipCaravan">
           <path d="
@@ -1377,5 +1393,120 @@
     </div>
 
     <script src="/js/register.js"></script>
+<script id="ny-fireworks">
+(function () {
+  var ids = ['nyEdge', 'nyWave', 'nyTop', 'nyBottom', 'nyRope'].map(function (i) { return document.getElementById(i); });
+  function wave(t) {
+    if (!document.hidden && ids[0]) {
+      var mid = [], top = [], bot = [];
+      for (var bx = -690; bx <= -30; bx += 22) {
+        var y = 70 + (1 + 4 * (-30 - bx) / 660) * Math.sin(bx / 120 + t / 650);
+        mid.push(bx + ' ' + y.toFixed(1)); top.push(bx + ' ' + (y - 27).toFixed(1)); bot.push(bx + ' ' + (y + 27).toFixed(1));
+      }
+      var end = +mid[mid.length - 1].split(' ')[1], ex = mid[mid.length - 1].split(' ')[0];
+      ids[0].setAttribute('d', 'M' + mid.join(' L')); ids[1].setAttribute('d', 'M' + mid.join(' L'));
+      ids[2].setAttribute('d', 'M' + top.join(' L')); ids[3].setAttribute('d', 'M' + bot.join(' L'));
+      ids[4].setAttribute('d', 'M' + ex + ' ' + (end - 26) + ' L22 82 L' + ex + ' ' + (end + 26));
+      ids[2].style.strokeDashoffset = ids[3].style.strokeDashoffset = -t / 110;
+    }
+    requestAnimationFrame(wave);
+  }
+  requestAnimationFrame(wave);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var c = document.createElement('canvas'), x = c.getContext('2d'), W, H, P = [], R = [], turn = 0, lastShow = -29000, lastSmall = 0;
+  c.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:1004';
+  document.body.appendChild(c);
+  function size() { W = c.width = innerWidth; H = c.height = Math.min(innerHeight, 400); }
+  addEventListener('resize', size); size();
+  function words(text) {
+    var o = document.createElement('canvas'), g = o.getContext('2d'), fs = Math.min(96, W / (text.length * 0.74));
+    var w = o.width = Math.ceil(fs * text.length), h = o.height = Math.ceil(fs * 1.4), pts = [];
+    g.font = '900 ' + fs + 'px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2);
+    var d = g.getImageData(0, 0, w, h).data, step = Math.max(3, Math.round(fs / 20));
+    for (var j = 0; j < h; j += step) for (var i = 0; i < w; i += step)
+      if (d[(j * w + i) * 4 + 3] > 128) pts.push([i - w / 2, j - h / 2]);
+    return pts;
+  }
+  function add(px, py, a, s, hue, decay) { P.push({ x: px, y: py, vx: Math.cos(a) * s, vy: Math.sin(a) * s, hue: hue, life: 1, decay: decay }); }
+  function burst(px, py, hue) {
+    var kind = Math.floor(Math.random() * 8), i, j, a;
+    if (kind === 0) {          // bilog na siksik
+      for (i = 0; i < 90; i++) add(px, py, Math.random() * 6.283, Math.sqrt(Math.random()) * 3.8, hue + Math.random() * 35, 0.012);
+    } else if (kind === 1) {   // dobleng singsing
+      for (i = 0; i < 60; i++) add(px, py, i / 60 * 6.283, 3.6, hue, 0.014);
+      for (i = 0; i < 36; i++) add(px, py, i / 36 * 6.283, 1.9, (hue + 160) % 360, 0.014);
+    } else if (kind === 2) {   // gintong ulan
+      for (i = 0; i < 80; i++) add(px, py, Math.random() * 6.283, 0.5 + Math.random() * 2.8, 38 + Math.random() * 14, 0.007);
+    } else if (kind === 3) {   // puno ng niyog
+      for (i = 0; i < 9; i++) for (j = 1; j <= 9; j++) add(px, py, i / 9 * 6.283, j * 0.48, j > 7 ? 50 : 130, 0.011);
+    } else if (kind === 4) {   // ipoipo
+      for (i = 0; i < 100; i++) add(px, py, i * 0.25, 0.5 + i * 0.033, hue + i * 2, 0.013);
+    } else if (kind === 5) {   // bituin
+      for (i = 0; i < 100; i++) {
+        a = i / 100 * 6.283;
+        var f = Math.abs(((i % 20) / 10) - 1);
+        add(px, py, a, 1.5 + 2.6 * f, 50, 0.012);
+      }
+    } else if (kind === 6) {   // bahaghari
+      for (i = 0; i < 96; i++) add(px, py, i / 96 * 6.283, i % 2 ? 3.4 : 2.6, i / 96 * 360, 0.012);
+    } else {                   // pumuputok ulit (crossette)
+      for (i = 0; i < 12; i++) {
+        add(px, py, i / 12 * 6.283, 3.2, hue, 0.012);
+        P[P.length - 1].split = true;
+      }
+    }
+    add(px, py, 0, 0, 55, 0.12);
+  }
+  function launch(tx, ty, shape, gold) { R.push({ x: tx, y: H, tx: tx, ty: ty, shape: shape, gold: gold, hue: Math.random() * 360 }); }
+  function explode(r, now) {
+    if (!r.shape) return burst(r.tx, r.ty, r.hue);
+    var half = r.shape.reduce(function (m, q) { return Math.max(m, q[0]); }, 1);
+    r.shape.forEach(function (q) {
+      var f = (q[0] + half) / (2 * half);
+      P.push({ x: r.tx, y: r.ty, gx: r.tx + q[0], gy: r.ty + q[1], until: now + 4200 + f * 600, vx: 0, vy: 0, life: 1, decay: 0.012,
+        hue: r.gold ? 35 + f * 22 : 170 + f * 160 });
+    });
+    burst(r.tx - half - 30, r.ty, r.gold ? 45 : 190); burst(r.tx + half + 30, r.ty, r.gold ? 15 : 310);
+  }
+  function tick(t) {
+    if (document.hidden) { requestAnimationFrame(tick); return; }
+    x.globalCompositeOperation = 'destination-out';
+    x.fillStyle = 'rgba(0,0,0,0.24)'; x.fillRect(0, 0, W, H);
+    x.globalCompositeOperation = 'lighter';
+    if (t - lastShow > 30000) {
+      var gold = turn++ % 2 === 1;
+      launch(W / 2, H * 0.55, words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR'), gold); lastShow = t;
+    }
+    if (t - lastSmall > 700) { launch(Math.random() * W, 40 + Math.random() * H * 0.45); lastSmall = t; }
+    R = R.filter(function (r) {
+      r.y += (r.ty - r.y) * (r.shape ? 0.035 : 0.07) - 1;
+      x.fillStyle = '#fff3c4'; var k = r.shape ? 2.4 : 1; x.fillRect(r.x - 1.5 * k + Math.random(), r.y, 3 * k, 9 * k);
+      if (r.y <= r.ty + 6) { explode(r, t); return false; }
+      return true;
+    });
+    var kids = [];
+    P = P.filter(function (p) {
+      if (p.gx !== undefined && t < p.until) {
+        p.x += (p.gx - p.x) * 0.1; p.y += (p.gy - p.y) * 0.1;
+      } else {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.028; p.vx *= 0.97; p.vy *= 0.98; p.life -= p.decay;
+        if (p.gx !== undefined) p.vx += (Math.random() - 0.5) * 0.09;
+      }
+      if (p.life <= 0) return false;
+      if (p.split && p.life < 0.65) {
+        kids.push(p);
+        return false;
+      }
+      var tw = Math.random() < 0.08, s = tw ? 4 : 2.6;
+      x.fillStyle = 'hsla(' + p.hue + ',100%,' + (tw ? 92 : 63) + '%,' + p.life + ')';
+      x.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+      return true;
+    });
+    kids.forEach(function (p) { for (var n = 0; n < 4; n++) add(p.x, p.y, n * 1.571 + 0.785, 1.8, (p.hue + 180) % 360, 0.022); });
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
 </body>
 </html>

@@ -217,3 +217,13 @@ header {
   position: relative;
   overflow: visible !important;
 }
+
+/* NEW YEAR BANNER: longer fly-across so the full trailing banner clears the viewport */
+.flying-caravan { animation-duration: 24s; }
+@keyframes flyAcross {
+  0%   { transform: translateX(-760px) translateY(8px); opacity: 0; }
+  5%   { opacity: 1; }
+  50%  { transform: translateX(45vw) translateY(-4px); opacity: 1; }
+  95%  { opacity: 1; }
+  100% { transform: translateX(calc(100vw + 680px)) translateY(12px); opacity: 0; }
+}
