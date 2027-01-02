@@ -72,48 +72,94 @@
 
 /* ========================================================
    CARTOON REINDEER ARTICULATED GALLOPING LEGS
+   Fluid 4-beat continuous leap cycle + staggered team wave
    ======================================================== */
 .reindeer-bound {
-  animation: boundHop 0.42s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: boundHop 0.64s ease-in-out infinite;
+  will-change: transform;
 }
 @keyframes boundHop {
-  0% { transform: translateY(0px) rotate(0deg); }
-  100% { transform: translateY(-6px) rotate(-3.5deg); }
+  0%   { transform: translateY(-5px) rotate(-2.8deg); }
+  25%  { transform: translateY(-1px) rotate(1.2deg); }
+  50%  { transform: translateY(2px) rotate(2.4deg); }
+  75%  { transform: translateY(-2px) rotate(-1.4deg); }
+  100% { transform: translateY(-5px) rotate(-2.8deg); }
 }
 
-/* FRONT LEGS RUNNING CYCLE (Antiphase) */
+.leg-front-near,
+.leg-front-far,
+.leg-back-near,
+.leg-back-far {
+  transform-box: view-box;
+  will-change: transform;
+}
+
+/* FRONT LEGS: smooth reach-forward → sweep-down → tuck-under cycle */
 .leg-front-near {
-  animation: gallopFrontNear 0.42s ease-in-out infinite alternate;
+  animation: gallopFrontNear 0.64s ease-in-out infinite;
 }
 @keyframes gallopFrontNear {
-  0% { transform: rotate(-24deg); }
-  100% { transform: rotate(20deg); }
+  0%   { transform: rotate(-14deg); }
+  25%  { transform: rotate(4deg) translateY(-1px); }
+  50%  { transform: rotate(22deg) translateY(-2px); }
+  75%  { transform: rotate(5deg) translateY(-2px); }
+  100% { transform: rotate(-14deg); }
 }
 
 .leg-front-far {
-  animation: gallopFrontFar 0.42s ease-in-out infinite alternate;
+  animation: gallopFrontFar 0.64s ease-in-out infinite;
 }
 @keyframes gallopFrontFar {
-  0% { transform: rotate(18deg); }
-  100% { transform: rotate(-22deg); }
+  0%   { transform: rotate(-2deg) translateY(-1px); }
+  25%  { transform: rotate(19deg) translateY(-2px); }
+  50%  { transform: rotate(16deg) translateY(-1px); }
+  75%  { transform: rotate(-10deg) translateY(-1px); }
+  100% { transform: rotate(-2deg) translateY(-1px); }
 }
 
-/* HIND LEGS RUNNING CYCLE (Antiphase) */
+/* HIND LEGS: powerful push-off back → gather-under-belly cycle */
 .leg-back-near {
-  animation: gallopBackNear 0.42s ease-in-out infinite alternate;
+  animation: gallopBackNear 0.64s ease-in-out infinite;
 }
 @keyframes gallopBackNear {
-  0% { transform: rotate(24deg); }
-  100% { transform: rotate(-18deg); }
+  0%   { transform: rotate(16deg); }
+  25%  { transform: rotate(2deg) translateY(-1px); }
+  50%  { transform: rotate(-19deg) translateY(-2px); }
+  75%  { transform: rotate(-3deg) translateY(-1px); }
+  100% { transform: rotate(16deg); }
 }
 
 .leg-back-far {
-  animation: gallopBackFar 0.42s ease-in-out infinite alternate;
+  animation: gallopBackFar 0.64s ease-in-out infinite;
 }
 @keyframes gallopBackFar {
-  0% { transform: rotate(-18deg); }
-  100% { transform: rotate(22deg); }
+  0%   { transform: rotate(6deg); }
+  25%  { transform: rotate(-14deg) translateY(-2px); }
+  50%  { transform: rotate(-15deg) translateY(-1px); }
+  75%  { transform: rotate(11deg) translateY(-1px); }
+  100% { transform: rotate(6deg); }
 }
+
+/* Subtle phase stagger so the 4 reindeer gallop like a real flying team */
+g[transform*="translate(515"] .reindeer-bound,
+g[transform*="translate(515"] .leg-front-near,
+g[transform*="translate(515"] .leg-front-far,
+g[transform*="translate(515"] .leg-back-near,
+g[transform*="translate(515"] .leg-back-far { animation-delay: -0.15s; }
+
+g[transform*="translate(370"] .reindeer-bound,
+g[transform*="translate(370"] .leg-front-near,
+g[transform*="translate(370"] .leg-front-far,
+g[transform*="translate(370"] .leg-back-near,
+g[transform*="translate(370"] .leg-back-far { animation-delay: -0.31s; }
+
+g[transform*="translate(225"] .reindeer-bound,
+g[transform*="translate(225"] .leg-front-near,
+g[transform*="translate(225"] .leg-front-far,
+g[transform*="translate(225"] .leg-back-near,
+g[transform*="translate(225"] .leg-back-far { animation-delay: -0.46s; }
 
 /* RUDOLPH GLOWING RED NOSE */
 .rudolph-glow {
