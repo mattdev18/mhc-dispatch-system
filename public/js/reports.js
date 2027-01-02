@@ -143,7 +143,7 @@ function renderReportTable(trucks) {
     if (trucks.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="25" style="text-align: center; padding: 35px; color: #64748b;">
+                <td colspan="26" style="text-align: center; padding: 35px; color: #64748b;">
                     No records found for the selected period.
                 </td>
             </tr>
@@ -161,6 +161,7 @@ function renderReportTable(trucks) {
             ? `<br><small style="color: #ef4444; font-size: 10px; display: block; margin-top: 2px;">Reason: ${escapeHtml(t.cancellation_reason)}</small>`
             : '';
 
+        const loadDurText = calcLoadingDurationText(t);
         const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
         const sapDurStyle = sapDurInfo.text
             ? `color:${sapDurInfo.color};font-weight:800;${sapDurInfo.bg ? `background:${sapDurInfo.bg};` : ''}`
@@ -183,6 +184,7 @@ function renderReportTable(trucks) {
                 <td>${escapeHtml(t.called_time || '—')}</td>
                 <td>${escapeHtml(t.loading_time || '—')}</td>
                 <td>${escapeHtml(t.completed_time || '—')}</td>
+                <td style="color:#047857;font-weight:800;">${escapeHtml(loadDurText || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_transfer_to_sap || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.doc_received_from_warehouse || '—')}</td>
                 <td style="color:#60a5fa;font-weight:600;">${escapeHtml(t.sap_analyst || '—')}</td>
@@ -380,6 +382,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
         { label: 'Times Called', w: 14, hs: 7 },
         { label: 'Loading Time', w: 14.5, hs: 7 },
         { label: 'Completed Time', w: 15.5, hs: 7 },
+        { label: 'Total Loading Time Duration', w: 18, hs: 9 },
         { label: 'Doc Transfer to SAP', w: 16, hs: 6 },
         { label: 'Doc Received from Warehouse', w: 17.5, hs: 6 },
         { label: 'SAP Analyst / OTC', w: 18.5, hs: 6 },
@@ -425,10 +428,11 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
 
     const row5Cells = cols.map((c, i) => strCell(`${colLetters[i]}5`, c.hs, c.label)).join('');
 
-    const centerCols = new Set([0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23]);
+    const centerCols = new Set([0, 1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24]);
     const dataRowsXml = trucks.map((t, idx) => {
         const rNum = headerRowNum + 1 + idx;
         const isAlt = (idx % 2 === 1);
+        const loadDurText = calcLoadingDurationText(t);
         const sapDurInfo = calcSapDurationInfo(t.sap_doc_start, t.sap_doc_end);
 
         const vals = [
@@ -450,6 +454,7 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
             t.call_count ? `${t.call_count}x` : '1x',
             t.loading_time || '',
             t.completed_time || '',
+            loadDurText || '',
             t.doc_transfer_to_sap || '',
             t.doc_received_from_warehouse || '',
             t.sap_analyst || '',
@@ -465,7 +470,8 @@ function buildMhcOfficialXlsx(trucks, filterLabel, generatedStr, logoInfo) {
             else if (cIdx === 2) sId = isAlt ? 17 : 16;        // Plate (bold left)
             else if (cIdx === 4) sId = isAlt ? 19 : 18;        // WH Recorder (MHC green bold)
             else if (cIdx === 5) sId = isAlt ? 21 : 20;        // Manual DR Recorder (purple bold)
-            else if (cIdx === 23) {                            // SAP Duration 3-tier color coding
+            else if (cIdx === 18) sId = isAlt ? 23 : 22;       // Total Loading Time Duration (emerald bold center)
+            else if (cIdx === 24) {                            // SAP Duration 3-tier color coding
                 if (sapDurInfo.mins !== null && sapDurInfo.mins < 1) sId = 24;
                 else if (sapDurInfo.mins !== null && sapDurInfo.mins >= 60) sId = 25;
                 else sId = isAlt ? 23 : 22;
@@ -705,7 +711,7 @@ function exportCSV() {
         "Warehouse Recorder", "Recorder (Manual DR)", "Company / Hauler", "Contact Number",
         "Product / Load", "Destination", "Reference / FO / SO",
         "Priority Category", "Loading Door", "Arrival Time", "Called Time",
-        "Times Called", "Loading Time", "Completed Time",
+        "Times Called", "Loading Time", "Completed Time", "Total Loading Time Duration",
         "Doc Transfer to SAP", "Doc Received from Warehouse",
         "SAP Analyst / OTC", "SAP Doc Start", "SAP Doc End", "SAP Duration (Hrs/Mins)", "Remarks"
     ];
@@ -717,7 +723,7 @@ function exportCSV() {
         t.priority, t.loading_door ? `Door ${t.loading_door}` : '',
         t.arrival_time || '', t.called_time || '',
         t.call_count ? `${t.call_count}x` : '1x',
-        t.loading_time || '', t.completed_time || '',
+        t.loading_time || '', t.completed_time || '', calcLoadingDurationText(t),
         t.doc_transfer_to_sap || '', t.doc_received_from_warehouse || '',
         t.sap_analyst || '', t.sap_doc_start || '', t.sap_doc_end || '',
         calcSapDurationText(t.sap_doc_start, t.sap_doc_end),
@@ -746,6 +752,40 @@ function exportCSV() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+}
+
+function formatDurationMins(diff) {
+    if (diff == null || Number.isNaN(diff) || diff < 0) return '';
+    if (diff < 60) {
+        return `${diff.toFixed(1)} mins`;
+    }
+    let hrs = Math.floor(diff / 60);
+    let remMins = Math.round(diff % 60);
+    if (remMins === 60) {
+        hrs += 1;
+        remMins = 0;
+    }
+    const hrLabel = hrs === 1 ? 'hr' : 'hrs';
+    if (remMins === 0) return `${hrs} ${hrLabel}`;
+    const minLabel = remMins === 1 ? 'min' : 'mins';
+    return `${hrs} ${hrLabel} ${remMins} ${minLabel}`;
+}
+
+function calcLoadingDurationText(t) {
+    if (!t) return '';
+    // Prefer exact ISO timestamps when available (accurate even across midnight)
+    if (t.loading_timestamp && t.completed_timestamp) {
+        const sMs = Date.parse(t.loading_timestamp);
+        const eMs = Date.parse(t.completed_timestamp);
+        if (!Number.isNaN(sMs) && !Number.isNaN(eMs) && eMs >= sMs) {
+            const diffMins = (eMs - sMs) / 60000;
+            if (diffMins < 2880) return formatDurationMins(diffMins);
+        }
+    }
+    // Fallback to Loading Time -> Completed Time clock strings
+    if (!t.loading_time || !t.completed_time) return '';
+    const info = calcSapDurationInfo(t.loading_time, t.completed_time);
+    return info.text;
 }
 
 function calcSapDurationInfo(startStr, endStr) {
