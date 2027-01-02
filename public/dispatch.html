@@ -2260,12 +2260,11 @@
     requestAnimationFrame(wave);
   }
   requestAnimationFrame(wave);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var c = document.createElement('canvas'), x = c.getContext('2d'), W, H, isMobile = false, P = [], R = [], turn = 0, lastShow = -28200, lastSmall = 0;
-  c.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:1004';
+  c.style.cssText = 'position:fixed;top:0;left:0;display:block;width:100%;pointer-events:none;z-index:1004';
   document.body.appendChild(c);
-  function size() { W = c.width = innerWidth; isMobile = W < 640; H = c.height = Math.min(innerHeight, isMobile ? 220 : 400); }
-  addEventListener('resize', size); size();
+  function size() { W = c.width = document.documentElement.clientWidth || innerWidth; isMobile = W < 640; H = c.height = Math.min(innerHeight, isMobile ? 320 : 400); c.style.height = H + 'px'; }
+  addEventListener('resize', size); addEventListener('orientationchange', function () { setTimeout(size, 120); }); size();
   function getTextZone() {
     var hdr = document.querySelector('header');
     if (hdr) {
@@ -2356,7 +2355,7 @@
       var gold = turn++ % 2 === 1, z = getTextZone();
       launch(z.cx, z.cy, words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR', z.w, z.h), gold, z.w); lastShow = t;
     }
-    if (t - lastSmall > (isMobile ? 1100 : 700)) { launch(Math.random() * W, (isMobile ? 22 : 40) + Math.random() * H * 0.45); lastSmall = t; }
+    if (t - lastSmall > 700) { launch(Math.random() * W, (isMobile ? 24 : 40) + Math.random() * H * 0.45); lastSmall = t; }
     R = R.filter(function (r) {
       r.y += (r.ty - r.y) * (r.shape ? 0.035 : 0.07) - 1;
       x.fillStyle = '#fff3c4'; var k = r.shape ? 2.4 : 1; x.fillRect(r.x - 1.5 * k + Math.random(), r.y, 3 * k, 9 * k);
@@ -2376,7 +2375,7 @@
         kids.push(p);
         return false;
       }
-      var tw = Math.random() < 0.08, s = isMobile ? (tw ? 3.2 : 2.1) : (tw ? 4 : 2.6);
+      var tw = Math.random() < 0.08, s = tw ? 4 : 2.6;
       x.fillStyle = 'hsla(' + p.hue + ',100%,' + (tw ? 92 : 63) + '%,' + p.life + ')';
       x.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       return true;
