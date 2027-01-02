@@ -2266,11 +2266,36 @@
   document.body.appendChild(c);
   function size() { W = c.width = innerWidth; H = c.height = Math.min(innerHeight, 400); }
   addEventListener('resize', size); size();
-  function words(text) {
-    var o = document.createElement('canvas'), g = o.getContext('2d'), fs = Math.min(72, W / (text.length * 0.74));
-    var w = o.width = Math.ceil(fs * text.length), h = o.height = Math.ceil(fs * 1.4), pts = [];
+  function getTextZone() {
+    var hdr = document.querySelector('header');
+    if (hdr) {
+      var hr = hdr.getBoundingClientRect();
+      var bl = hdr.querySelector('.brand-area');
+      var br = hdr.querySelector('.header-right');
+      var top = Math.max(4, hr.top + 6);
+      var bot = hr.bottom - 10;
+      if (bot - top >= 44) {
+        if (bl && br) {
+          var l = bl.getBoundingClientRect().right + 16;
+          var r = br.getBoundingClientRect().left - 16;
+          if (r - l >= 180) return { cx: (l + r) / 2, cy: (top + bot) / 2, w: r - l, h: bot - top };
+        }
+        return { cx: W / 2, cy: (top + bot) / 2, w: Math.max(200, W - 32), h: bot - top };
+      }
+    }
+    return { cx: W / 2, cy: Math.max(44, H * 0.14), w: Math.max(200, W - 32), h: 72 };
+  }
+  function words(text, maxW, maxH) {
+    var o = document.createElement('canvas'), g = o.getContext('2d');
+    var fs = Math.min(72, Math.max(20, maxH * 0.92));
+    g.font = '900 ' + fs + 'px Arial';
+    var tw = g.measureText(text).width;
+    if (tw > maxW * 0.94) fs = Math.max(18, fs * (maxW * 0.94) / tw);
+    g.font = '900 ' + fs + 'px Arial';
+    tw = g.measureText(text).width;
+    var w = o.width = Math.ceil(tw + 12), h = o.height = Math.ceil(fs * 1.35), pts = [];
     g.font = '900 ' + fs + 'px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2);
-    var d = g.getImageData(0, 0, w, h).data, step = Math.max(3, Math.round(fs / 20));
+    var d = g.getImageData(0, 0, w, h).data, step = Math.max(2, Math.round(fs / 22));
     for (var j = 0; j < h; j += step) for (var i = 0; i < w; i += step)
       if (d[(j * w + i) * 4 + 3] > 128) pts.push([i - w / 2, j - h / 2]);
     return pts;
@@ -2305,7 +2330,7 @@
     }
     add(px, py, 0, 0, 55, 0.12);
   }
-  function launch(tx, ty, shape, gold) { R.push({ x: tx, y: H, tx: tx, ty: ty, shape: shape, gold: gold, hue: Math.random() * 360 }); }
+  function launch(tx, ty, shape, gold, maxW) { R.push({ x: tx, y: H, tx: tx, ty: ty, shape: shape, gold: gold, maxW: maxW || W, hue: Math.random() * 360 }); }
   function explode(r, now) {
     if (!r.shape) return burst(r.tx, r.ty, r.hue);
     var half = r.shape.reduce(function (m, q) { return Math.max(m, q[0]); }, 1);
@@ -2314,7 +2339,8 @@
       P.push({ x: r.tx, y: r.ty, gx: r.tx + q[0], gy: r.ty + q[1], until: now + 4200 + f * 600, vx: 0, vy: 0, life: 1, decay: 0.012,
         hue: r.gold ? 35 + f * 22 : 170 + f * 160 });
     });
-    burst(r.tx - half - 30, r.ty, r.gold ? 45 : 190); burst(r.tx + half + 30, r.ty, r.gold ? 15 : 310);
+    var sideOff = Math.min(half + 16, r.maxW * 0.44);
+    burst(r.tx - sideOff, r.ty, r.gold ? 45 : 190); burst(r.tx + sideOff, r.ty, r.gold ? 15 : 310);
   }
   function tick(t) {
     if (document.hidden) { requestAnimationFrame(tick); return; }
@@ -2322,8 +2348,8 @@
     x.fillStyle = 'rgba(0,0,0,0.24)'; x.fillRect(0, 0, W, H);
     x.globalCompositeOperation = 'lighter';
     if (t - lastShow > 30000) {
-      var gold = turn++ % 2 === 1;
-      launch(W / 2, Math.max(48, H * 0.145), words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR'), gold); lastShow = t;
+      var gold = turn++ % 2 === 1, z = getTextZone();
+      launch(z.cx, z.cy, words(gold ? 'WELCOME 2027' : 'HAPPY NEW YEAR', z.w, z.h), gold, z.w); lastShow = t;
     }
     if (t - lastSmall > 700) { launch(Math.random() * W, 40 + Math.random() * H * 0.45); lastSmall = t; }
     R = R.filter(function (r) {
