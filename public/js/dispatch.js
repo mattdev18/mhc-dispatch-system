@@ -908,7 +908,7 @@ async function executeDepartTruck() {
         const chk1 = document.getElementById('departOverrideChk1');
         const chk2 = document.getElementById('departOverrideChk2');
         const note = (document.getElementById('departOverrideNote')?.value || '').trim();
-        if (chk1 && chk1.checked) parts.push('Warehouse runner did not log receipt in system');
+        if (chk1 && chk1.checked) parts.push('SAP OTC did not use the system');
         if (chk2 && chk2.checked) parts.push('Dispatcher / Warehouse did not use the system');
         if (note) parts.push(note);
         overrideReason = parts.join(' | ');
