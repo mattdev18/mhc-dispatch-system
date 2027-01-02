@@ -72,20 +72,20 @@
 
 /* ========================================================
    CARTOON REINDEER ARTICULATED GALLOPING LEGS
-   Fluid 4-beat continuous leap cycle + staggered team wave
+   Classic paired flying-leap bound (matches reference stride)
    ======================================================== */
 .reindeer-bound {
   transform-box: fill-box;
   transform-origin: center center;
-  animation: boundHop 0.64s ease-in-out infinite;
+  animation: boundHop 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   will-change: transform;
 }
 @keyframes boundHop {
-  0%   { transform: translateY(-5px) rotate(-2.8deg); }
-  25%  { transform: translateY(-1px) rotate(1.2deg); }
-  50%  { transform: translateY(2px) rotate(2.4deg); }
-  75%  { transform: translateY(-2px) rotate(-1.4deg); }
-  100% { transform: translateY(-5px) rotate(-2.8deg); }
+  0%   { transform: translateY(-6px) rotate(-3.5deg); }
+  28%  { transform: translateY(-1px) rotate(0.8deg); }
+  52%  { transform: translateY(2px) rotate(3deg); }
+  76%  { transform: translateY(-2px) rotate(-1.5deg); }
+  100% { transform: translateY(-6px) rotate(-3.5deg); }
 }
 
 .leg-front-near,
@@ -96,49 +96,51 @@
   will-change: transform;
 }
 
-/* FRONT LEGS: smooth reach-forward → sweep-down → tuck-under cycle */
+/* FRONT LEGS (paired reach forward together, slight V-split like reference):
+   0% = far leg reaches forward-up, near leg extends down-forward */
 .leg-front-near {
-  animation: gallopFrontNear 0.64s ease-in-out infinite;
+  animation: gallopFrontNear 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopFrontNear {
-  0%   { transform: rotate(-14deg); }
-  25%  { transform: rotate(4deg) translateY(-1px); }
-  50%  { transform: rotate(22deg) translateY(-2px); }
-  75%  { transform: rotate(5deg) translateY(-2px); }
-  100% { transform: rotate(-14deg); }
+  0%   { transform: rotate(4deg); }
+  28%  { transform: rotate(22deg) translateY(-1px); }
+  52%  { transform: rotate(28deg) translateY(-2px); }
+  76%  { transform: rotate(-6deg) translateY(-1px); }
+  100% { transform: rotate(4deg); }
 }
 
 .leg-front-far {
-  animation: gallopFrontFar 0.64s ease-in-out infinite;
+  animation: gallopFrontFar 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopFrontFar {
-  0%   { transform: rotate(-2deg) translateY(-1px); }
-  25%  { transform: rotate(19deg) translateY(-2px); }
-  50%  { transform: rotate(16deg) translateY(-1px); }
-  75%  { transform: rotate(-10deg) translateY(-1px); }
-  100% { transform: rotate(-2deg) translateY(-1px); }
+  0%   { transform: rotate(-16deg) translateY(-1px); }
+  28%  { transform: rotate(8deg) translateY(-1px); }
+  52%  { transform: rotate(30deg) translateY(-2px); }
+  76%  { transform: rotate(2deg) translateY(-1px); }
+  100% { transform: rotate(-16deg) translateY(-1px); }
 }
 
-/* HIND LEGS: powerful push-off back → gather-under-belly cycle */
+/* HIND LEGS (paired spring kick back together, coiled gather underneath):
+   0% = powerful push-off extended back behind tail */
 .leg-back-near {
-  animation: gallopBackNear 0.64s ease-in-out infinite;
+  animation: gallopBackNear 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopBackNear {
-  0%   { transform: rotate(16deg); }
-  25%  { transform: rotate(2deg) translateY(-1px); }
-  50%  { transform: rotate(-19deg) translateY(-2px); }
-  75%  { transform: rotate(-3deg) translateY(-1px); }
-  100% { transform: rotate(16deg); }
+  0%   { transform: rotate(18deg); }
+  28%  { transform: rotate(-2deg) translateY(-1px); }
+  52%  { transform: rotate(-20deg) translateY(-2px); }
+  76%  { transform: rotate(4deg) translateY(-1px); }
+  100% { transform: rotate(18deg); }
 }
 
 .leg-back-far {
-  animation: gallopBackFar 0.64s ease-in-out infinite;
+  animation: gallopBackFar 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes gallopBackFar {
   0%   { transform: rotate(6deg); }
-  25%  { transform: rotate(-14deg) translateY(-2px); }
-  50%  { transform: rotate(-15deg) translateY(-1px); }
-  75%  { transform: rotate(11deg) translateY(-1px); }
+  28%  { transform: rotate(-12deg) translateY(-1px); }
+  52%  { transform: rotate(-16deg) translateY(-2px); }
+  76%  { transform: rotate(14deg) translateY(-1px); }
   100% { transform: rotate(6deg); }
 }
 
